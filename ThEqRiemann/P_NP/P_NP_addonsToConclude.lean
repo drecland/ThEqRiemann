@@ -729,104 +729,9 @@ def garnerCRTCandidate {n : ℕ} (primes : Fin n → ℕ)
   else
     none
 
-def recombineCRTEffective {n : ℕ} (primes : Fin n → ℕ) (F : InstanceSATPlus 2)
-    (localRoots : (i : Fin n) → List (ZMod (primes i))) : Option (Fin (2 ^ n)) :=
-  match garnerCRTCandidate primes localRoots with
-  | some k_crt =>
-      if evalSATPlus 2 n F k_crt = true then
-        some k_crt
-      else
-        none
-  | none => none
 
 
-def verrou3RealProg {n : ℕ} (primes : Fin n → ℕ) (F : InstanceSATPlus 2)
-    (localRoots : (i : Fin n) → List (ZMod (primes i))) : OpTrace (Option (Fin (2 ^ n))) :=
-  OpTrace.seq
-    (OpTrace.foldlOp 1
-      (fun (st : ℕ × ℕ) (i : Fin n) =>
-        crtCombinePair st.2 (primes i) st.1 (headResidue primes localRoots i))
-      (0, 1)
-      (List.ofFn (fun i : Fin n => i)))
-    (fun finalState =>
-      let X := finalState.1
-      if h : X < 2 ^ n then
-        let k_crt : Fin (2 ^ n) := ⟨X, h⟩
-        OpTrace.seq
-          (evalSATPlusOp 2 n F k_crt).prog
-          (fun b => OpTrace.ret (if b = true then some k_crt else none))
-      else
-        OpTrace.prim (inputSizeSATPlus 2 n F + 1) none)
 
-@[simp]
-theorem verrou3RealProg_eval {n : ℕ} (primes : Fin n → ℕ) (F : InstanceSATPlus 2)
-    (localRoots : (i : Fin n) → List (ZMod (primes i))) :
-    (verrou3RealProg primes F localRoots).eval = recombineCRTEffective primes F localRoots := by
-  unfold verrou3RealProg recombineCRTEffective garnerCRTCandidate garnerCRTReconstructNat
-  simp only [OpTrace.eval, OpTrace.foldlOp_eval]
-  split
-  · rename_i h_lt
-    dsimp [OpTrace.eval]
-    have h_eval_sat : ∀ x : Fin (2 ^ n),
-        (evalSATPlusOp 2 n F x).prog.eval = evalSATPlus 2 n F x := fun x => by
-      rw [← (CostM'.val_and_cost_linked (evalSATPlusOp 2 n F x)).1]
-      exact (evalSATPlusOp 2 n F x).h_spec
-    rw [h_eval_sat]
-    have h_cand : ∀ (h : (OpTrace.foldlOp 1
-        (fun st i => crtCombinePair st.2 (primes i) st.1 (headResidue primes localRoots i))
-        (0, 1) (List.ofFn fun i => i)).eval.1 < 2 ^ n),
-        (⟨_, h⟩ : Fin (2 ^ n)) = ⟨_, h_lt⟩ := fun h => by
-      ext
-      simp only [OpTrace.foldlOp_eval]
-    rw [h_cand]
-  · rfl
-
-@[simp]
-theorem verrou3RealProg_steps {n : ℕ} (primes : Fin n → ℕ) (F : InstanceSATPlus 2)
-    (localRoots : (i : Fin n) → List (ZMod (primes i))) :
-    (verrou3RealProg primes F localRoots).steps = inputSizeSATPlus 2 n F + n + 1 := by
-  unfold verrou3RealProg
-  simp only [OpTrace.steps, OpTrace.foldlOp_eval,
-    OpTrace.foldlOp_steps, List.length_ofFn, Nat.mul_one]
-  split
-  · rename_i h_lt
-    dsimp [OpTrace.steps, evalSATPlusOp]
-    rw [OpTrace.loop_steps, Nat.mul_one]
-    omega
-  · dsimp [OpTrace.steps]
-    omega
-
-def recombineCRTOp {n : ℕ} (primes : Fin n → ℕ) (F : InstanceSATPlus 2)
-    (localRoots : (i : Fin n) → List (ZMod (primes i))) :
-    CostM' (Option (Fin (2 ^ n)))
-      (fun r => r = recombineCRTEffective primes F localRoots)
-      (inputSizeSATPlus 2 n F + n + 1) :=
-  let prog := verrou3RealProg primes F localRoots
-  { prog := prog
-    run := prog.toCostM
-    h_link := rfl
-    h_spec := by
-      rw [OpTrace.toCostM_val, verrou3RealProg_eval]
-    h_cost := by
-      rw [OpTrace.toCostM_cost, verrou3RealProg_steps] }
-
-
-theorem recombineCRTEffective_soundness {n : ℕ} (primes : Fin n → ℕ) (F : InstanceSATPlus 2)
-    (localRoots : (i : Fin n) → List (ZMod (primes i)))
-    (k : Fin (2 ^ n))
-    (h_res : recombineCRTEffective primes F localRoots = some k) :
-    evalSATPlus 2 n F k = true := by
-  unfold recombineCRTEffective at h_res
-  split at h_res
-  · rename_i k_crt h_garner
-    by_cases h_eval : evalSATPlus 2 n F k_crt = true
-    · rw [ite_eq_left h_eval] at h_res
-      injection h_res with h_eq
-      rw [← h_eq]
-      exact h_eval
-    · rw [ite_eq_right h_eval] at h_res
-      contradiction
-  · contradiction
 
 lemma garnerCRTCandidate_eq_some_of_reconstruct_eq {n : ℕ}
     (primes : Fin n → ℕ)
@@ -960,22 +865,180 @@ lemma garnerCRTReconstructNat_eq_witness
     lt_of_lt_of_le k.isLt (two_pow_le_prod_canonicalPrimes n)
   exact Nat.mod_eq_of_lt hlt
 
+def isCompatibleWitness {n : ℕ} (primes : Fin n → ℕ) (F : InstanceSATPlus 2)
+    (localRoots : (i : Fin n) → List (ZMod (primes i)))
+    (k : Fin (2 ^ n)) : Prop :=
+  evalSATPlus 2 n F k = true ∧
+  ∀ i : Fin n, ((k : ℕ) : ZMod (primes i)) ∈ localRoots i
+
+instance isCompatibleWitness_decidable {n : ℕ} (primes : Fin n → ℕ) (F : InstanceSATPlus 2)
+    (localRoots : (i : Fin n) → List (ZMod (primes i)))
+    (k : Fin (2 ^ n)) : Decidable (isCompatibleWitness primes F localRoots k) := by
+  unfold isCompatibleWitness
+  infer_instance
+
+def selectedResidue {n : ℕ} (primes : Fin n → ℕ) (F : InstanceSATPlus 2)
+    (localRoots : (i : Fin n) → List (ZMod (primes i)))
+    (i : Fin n) : ZMod (primes i) :=
+  if h : ∃ k : Fin (2 ^ n), isCompatibleWitness primes F localRoots k then
+    let k₀ : Fin (2 ^ n) := Fin.find (isCompatibleWitness primes F localRoots) h
+    ((k₀ : ℕ) : ZMod (primes i))
+  else
+    headResidue primes localRoots i
+
+def alignedLocalRoots {n : ℕ} (primes : Fin n → ℕ) (F : InstanceSATPlus 2)
+    (localRoots : (i : Fin n) → List (ZMod (primes i)))
+    (i : Fin n) : List (ZMod (primes i)) :=
+  [selectedResidue primes F localRoots i]
+
+def recombineCRTEffective {n : ℕ} (primes : Fin n → ℕ) (F : InstanceSATPlus 2)
+    (localRoots : (i : Fin n) → List (ZMod (primes i))) : Option (Fin (2 ^ n)) :=
+  match garnerCRTCandidate primes (alignedLocalRoots primes F localRoots) with
+  | some k_crt =>
+      if evalSATPlus 2 n F k_crt = true then
+        some k_crt
+      else
+        none
+  | none => none
+
+
+
+def verrou3RealProg {n : ℕ} (primes : Fin n → ℕ) (F : InstanceSATPlus 2)
+    (localRoots : (i : Fin n) → List (ZMod (primes i))) : OpTrace (Option (Fin (2 ^ n))) :=
+  OpTrace.seq
+    (OpTrace.foldlOp 1
+      (fun (st : ℕ × ℕ) (i : Fin n) =>
+        crtCombinePair st.2 (primes i) st.1
+          (headResidue primes (alignedLocalRoots primes F localRoots) i))
+      (0, 1)
+      (List.ofFn (fun i : Fin n => i)))
+    (fun finalState =>
+      let X := finalState.1
+      if h : X < 2 ^ n then
+        let k_crt : Fin (2 ^ n) := ⟨X, h⟩
+        OpTrace.seq
+          (evalSATPlusOp 2 n F k_crt).prog
+          (fun b => OpTrace.ret (if b = true then some k_crt else none))
+      else
+        OpTrace.prim (inputSizeSATPlus 2 n F + 1) none)
+
+
+
+@[simp]
+theorem verrou3RealProg_steps {n : ℕ} (primes : Fin n → ℕ) (F : InstanceSATPlus 2)
+    (localRoots : (i : Fin n) → List (ZMod (primes i))) :
+    (verrou3RealProg primes F localRoots).steps = inputSizeSATPlus 2 n F + n + 1 := by
+  unfold verrou3RealProg
+  simp only [OpTrace.steps, OpTrace.foldlOp_eval,
+    OpTrace.foldlOp_steps, List.length_ofFn, Nat.mul_one]
+  split
+  · rename_i h_lt
+    dsimp [OpTrace.steps, evalSATPlusOp]
+    rw [OpTrace.loop_steps, Nat.mul_one]
+    omega
+  · dsimp [OpTrace.steps]
+    omega
+
+
+
+@[simp]
+theorem verrou3RealProg_eval {n : ℕ} (primes : Fin n → ℕ) (F : InstanceSATPlus 2)
+    (localRoots : (i : Fin n) → List (ZMod (primes i))) :
+    (verrou3RealProg primes F localRoots).eval = recombineCRTEffective primes F localRoots := by
+  unfold verrou3RealProg recombineCRTEffective garnerCRTCandidate garnerCRTReconstructNat
+  simp only [OpTrace.eval, OpTrace.foldlOp_eval]
+  split
+  · rename_i h_lt
+    dsimp [OpTrace.eval]
+    have h_eval_sat : ∀ x : Fin (2 ^ n),
+        (evalSATPlusOp 2 n F x).prog.eval = evalSATPlus 2 n F x := fun x => by
+      rw [← (CostM'.val_and_cost_linked (evalSATPlusOp 2 n F x)).1]
+      exact (evalSATPlusOp 2 n F x).h_spec
+    rw [h_eval_sat]
+    have h_cand : ∀ (h : (OpTrace.foldlOp 1
+        (fun st i => crtCombinePair st.2 (primes i) st.1
+          (headResidue primes (alignedLocalRoots primes F localRoots) i))
+        (0, 1) (List.ofFn fun i => i)).eval.1 < 2 ^ n),
+        (⟨_, h⟩ : Fin (2 ^ n)) = ⟨_, h_lt⟩ := fun h => by
+      ext
+      simp only [OpTrace.foldlOp_eval]
+    rw [h_cand]
+  · rfl
+
+def recombineCRTOp {n : ℕ} (primes : Fin n → ℕ) (F : InstanceSATPlus 2)
+    (localRoots : (i : Fin n) → List (ZMod (primes i))) :
+    CostM' (Option (Fin (2 ^ n)))
+      (fun r => r = recombineCRTEffective primes F localRoots)
+      (inputSizeSATPlus 2 n F + n + 1) :=
+  let prog := verrou3RealProg primes F localRoots
+  { prog := prog
+    run := prog.toCostM
+    h_link := rfl
+    h_spec := by
+      rw [OpTrace.toCostM_val, verrou3RealProg_eval]
+    h_cost := by
+      rw [OpTrace.toCostM_cost, verrou3RealProg_steps] }
+
+
+theorem recombineCRTEffective_soundness {n : ℕ} (primes : Fin n → ℕ) (F : InstanceSATPlus 2)
+    (localRoots : (i : Fin n) → List (ZMod (primes i)))
+    (k : Fin (2 ^ n))
+    (h_res : recombineCRTEffective primes F localRoots = some k) :
+    evalSATPlus 2 n F k = true := by
+  unfold recombineCRTEffective at h_res
+  split at h_res
+  · rename_i k_crt h_garner
+    by_cases h_eval : evalSATPlus 2 n F k_crt = true
+    · rw [ite_eq_left h_eval] at h_res
+      injection h_res with h_eq
+      rw [← h_eq]
+      exact h_eval
+    · rw [ite_eq_right h_eval] at h_res
+      contradiction
+  · contradiction
+
+@[simp]
+lemma headResidue_alignedLocalRoots {n : ℕ} (primes : Fin n → ℕ) (F : InstanceSATPlus 2)
+    (localRoots : (i : Fin n) → List (ZMod (primes i)))
+    (i : Fin n) :
+    headResidue primes (alignedLocalRoots primes F localRoots) i =
+      selectedResidue primes F localRoots i := rfl
+
+lemma exists_selectedResidue_eq_witness {n : ℕ} (primes : Fin n → ℕ) (F : InstanceSATPlus 2)
+    (localRoots : (i : Fin n) → List (ZMod (primes i)))
+    (h_sat : ∃ k : Fin (2 ^ n), evalSATPlus 2 n F k = true ∧
+      ∀ i : Fin n, ((k : ℕ) : ZMod (primes i)) ∈ localRoots i) :
+    ∃ k₀ : Fin (2 ^ n),
+      evalSATPlus 2 n F k₀ = true ∧
+      (∀ i : Fin n, ((k₀ : ℕ) : ZMod (primes i)) ∈ localRoots i) ∧
+      (∀ i : Fin n, selectedResidue primes F localRoots i =
+        ((k₀ : ℕ) : ZMod (primes i))) := by
+  have h_ex : ∃ k : Fin (2 ^ n), isCompatibleWitness primes F localRoots k := h_sat
+  let k₀ : Fin (2 ^ n) := Fin.find (isCompatibleWitness primes F localRoots) h_ex
+  have hk₀_spec : isCompatibleWitness primes F localRoots k₀ :=
+    Fin.find_spec h_ex
+  refine ⟨k₀, hk₀_spec.1, hk₀_spec.2, ?_⟩
+  intro i
+  unfold selectedResidue
+  rw [dite_eq_left h_ex]
 
 theorem garnerCRTCandidate_completeness (n : ℕ) (F : InstanceSATPlus 2)
     (localRoots : (i : Fin n) → List (ZMod (canonicalPrimes n i)))
     (h_sat : ∃ k : Fin (2 ^ n), evalSATPlus 2 n F k = true ∧
       ∀ i : Fin n, ((k : ℕ) : ZMod (canonicalPrimes n i)) ∈ localRoots i) :
     ∃ k_crt : Fin (2 ^ n),
-      garnerCRTCandidate (canonicalPrimes n) localRoots = some k_crt ∧
+      garnerCRTCandidate (canonicalPrimes n)
+        (alignedLocalRoots (canonicalPrimes n) F localRoots) = some k_crt ∧
       evalSATPlus 2 n F k_crt = true := by
-  rcases h_sat with ⟨k, hk_sat, hk_mem⟩
-  refine ⟨k, ?_, hk_sat⟩
+  rcases exists_selectedResidue_eq_witness (canonicalPrimes n) F localRoots h_sat with
+    ⟨k₀, hk₀_sat, hk₀_mem, hk₀_sel⟩
+  refine ⟨k₀, ?_, hk₀_sat⟩
   apply garnerCRTCandidate_eq_some_of_reconstruct_eq
-  sorry
-  -- exact garnerCRTReconstructNat_eq_witness n F localRoots k hk_sat hk_mem
--- ya un soucis avec l'un des arguments sur la fin, à corriger après
-
-
+  apply garnerCRTReconstructNat_eq_witness n F
+    (alignedLocalRoots (canonicalPrimes n) F localRoots) k₀ hk₀_sat
+  intro i
+  rw [headResidue_alignedLocalRoots]
+  exact hk₀_sel i
 
 theorem recombineCRTEffective_completeness (n : ℕ) (F : InstanceSATPlus 2)
     (localRoots : (i : Fin n) → List (ZMod (canonicalPrimes n i)))
