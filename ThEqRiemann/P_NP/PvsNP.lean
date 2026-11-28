@@ -2355,7 +2355,7 @@ noncomputable def canonicalVerrou2 : Verrou2_PolyTimeLocalRoots where
     · simpa [CostM'.toCostM] using (extractLocalRootsCert n p F).h_cost
     · simp
   spec := by
-    intro n p _hp F _traceOracle _h_oracle h_sat
+    intro n p _hp F _h_card _h_deg _traceOracle _h_oracle h_sat
     rcases h_sat with ⟨k, hk⟩
     refine ⟨k, hk, ?_⟩
     split_ifs with hp
@@ -2542,7 +2542,9 @@ open Addons_P_NP
 
 lemma effective_coherent_local
     (n : ℕ) (F : InstanceSATPlus 2) (k : Fin (2 ^ n))
-    (hk : evalSATPlus 2 n F k = true) (i : Fin n) :
+    (hk : evalSATPlus 2 n F k = true) (i : Fin n)
+    (h_card : (solFinset 2 n F).card ≤ inputSizeSATPlus 2 n F)
+    (h_lt : inputSizeSATPlus 2 n F < canonicalPrimes n i) :
     ((k : ℕ) : ZMod (canonicalPrimes n i)) ∈
       (effectiveVerrou2.extractLocalRoots n (canonicalPrimes n i) F
         (fun m => effectiveVerrou1.computeTrace n (canonicalPrimes n i) m F)).val := by
@@ -2556,24 +2558,268 @@ lemma effective_coherent_local
   have _ : Fact (Nat.Prime (canonicalPrimes n i)) := ⟨hprime⟩
   rw [mem_extractLocalRootsEffective_iff]
   exact newtonGirard_horner_annihilates_solution n (canonicalPrimes n i) hprime F
+    h_card h_lt
     (fun m => (effectiveVerrou1.computeTrace n (canonicalPrimes n i) m F).val)
     (fun m => effectiveVerrou1.spec n (canonicalPrimes n i) m F)
     k hk
 
-noncomputable def effectiveExtractor : ModularNewtonCRTExtractor 2 :=
-  extractorFromVerrous
+lemma effective_coherent_local_shifted
+    (n : ℕ) (F : InstanceSATPlus 2) (k : Fin (2 ^ n))
+    (hk : evalSATPlus 2 n F k = true) (i : Fin n)
+    (h_card : (solFinset 2 n F).card ≤ inputSizeSATPlus 2 n F) :
+    ((k : ℕ) : ZMod (shiftedPrimes n F i)) ∈
+      (effectiveVerrou2.extractLocalRoots n (shiftedPrimes n F i) F
+        (fun m => effectiveVerrou1.computeTrace n (shiftedPrimes n F i) m F)).val := by
+  dsimp [effectiveVerrou2]
+  have hval := (extractRootsOp (shiftedPrimes n F i) (inputSizeSATPlus 2 n F)
+    (fun m => ((effectiveVerrou1.computeTrace n (shiftedPrimes n F i) m F).val))).h_spec
+  rw [hval]
+  have hprime : Nat.Prime (shiftedPrimes n F i) := shiftedPrimes_prime n F i
+  have _ : Fact (Nat.Prime (shiftedPrimes n F i)) := ⟨hprime⟩
+  rw [mem_extractLocalRootsEffective_iff]
+  exact newtonGirard_horner_annihilates_solution n (shiftedPrimes n F i) hprime F
+    h_card (inputSize_lt_shiftedPrimes n F i)
+    (fun m => (effectiveVerrou1.computeTrace n (shiftedPrimes n F i) m F).val)
+    (fun m => effectiveVerrou1.spec n (shiftedPrimes n F i) m F)
+    k hk
+
+noncomputable def extractorFromVerrousShifted
+    (V1 : Verrou1_PolyTimeTrace)
+    (V2 : Verrou2_PolyTimeLocalRoots)
+    (V3 : Verrou3_PolyTimeCRTRecombinationFor shiftedPrimes)
+    (h_coherent_local : ∀ (n : ℕ) (F : InstanceSATPlus 2) (k : Fin (2 ^ n)),
+      evalSATPlus 2 n F k = true →
+      ∀ (i : Fin n),
+        (solFinset 2 n F).card ≤ inputSizeSATPlus 2 n F →
+        ((k : ℕ) : ZMod (shiftedPrimes n F i)) ∈
+          (V2.extractLocalRoots n (shiftedPrimes n F i) F
+            (fun m => V1.computeTrace n (shiftedPrimes n F i) m F)).val) :
+    ModularNewtonCRTExtractorBounded 2 where
+  numPrimes := fun n _ => n
+  primes := shiftedPrimes
+  degreeBound := fun n F => inputSizeSATPlus 2 n F
+  crt_capacity := crt_capacity_shifted
+  reconstructFromLocalRoots := fullModularPipelineAlgFor shiftedPrimes V1 V2 V3
+  poly_bound := V3.poly_bound
+  cost_le_poly := by
+    intro n F
+    dsimp [fullModularPipelineAlgFor]
+    exact V3.cost_le_poly n F _
+  spec_from_polyAssocie_and_crt := by
+    intro n F h_card _h_roots _h_cap
+    dsimp [fullModularPipelineAlgFor]
+    constructor
+    · intro k hk
+      exact V3.soundness n F _ k hk
+    · intro h_sat
+      rcases h_sat with ⟨k, hk⟩
+      apply V3.completeness n F
+      refine ⟨k, hk, ?_⟩
+      intro i
+      exact h_coherent_local n F k hk i h_card
+
+lemma shiftedPrimes_injective (n : ℕ) (F : InstanceSATPlus 2) :
+    Function.Injective (shiftedPrimes n F) := by
+  intro i j hij
+  dsimp [shiftedPrimes] at hij
+  exact Fin.ext (Nat.add_left_cancel
+    (Nat.nth_injective Nat.infinite_setOfPred_prime hij))
+
+lemma foldl_crtCombinePair_eq_shifted {n : ℕ} (F : InstanceSATPlus 2)
+    (localRoots : (i : Fin n) → List (ZMod (shiftedPrimes n F i)))
+    (k : ℕ)
+    (h_head : ∀ i : Fin n,
+      headResidue (shiftedPrimes n F) localRoots i = (k : ZMod (shiftedPrimes n F i))) :
+    ∀ (L : List (Fin n)) (M : ℕ),
+      0 < M →
+      L.Nodup →
+      (∀ i ∈ L, Nat.Coprime M (shiftedPrimes n F i)) →
+      L.foldl
+        (fun (st : ℕ × ℕ) (i : Fin n) =>
+          crtCombinePair st.2 (shiftedPrimes n F i) st.1
+            (headResidue (shiftedPrimes n F) localRoots i))
+        (k % M, M) =
+      (k % (M * (L.map (shiftedPrimes n F)).prod), M * (L.map (shiftedPrimes n F)).prod)
+  | [], M, _, _, _ => by
+    simp
+  | i :: rest, M, hM, hnodup, hcop => by
+    rw [List.nodup_cons] at hnodup
+    obtain ⟨hi_not_mem, hnodup_rest⟩ := hnodup
+    have hcop_i : Nat.Coprime M (shiftedPrimes n F i) := hcop i (by simp)
+    have hp_pos : 0 < shiftedPrimes n F i := (shiftedPrimes_prime n F i).pos
+    simp only [List.foldl_cons, List.map_cons, List.prod_cons]
+    rw [h_head i, crtCombinePair_mod M (shiftedPrimes n F i) k hM hp_pos hcop_i]
+    have hM' : 0 < M * shiftedPrimes n F i := Nat.mul_pos hM hp_pos
+    have hcop_rest : ∀ j ∈ rest, Nat.Coprime (M * shiftedPrimes n F i) (shiftedPrimes n F j) := by
+      intro j hj
+      have hcop_Mj : Nat.Coprime M (shiftedPrimes n F j) := hcop j (by simp [hj])
+      have hij : i ≠ j := fun h => hi_not_mem (h ▸ hj)
+      have h_ne : shiftedPrimes n F i ≠ shiftedPrimes n F j :=
+        fun h => hij (shiftedPrimes_injective n F h)
+      have hcop_ij : Nat.Coprime (shiftedPrimes n F i) (shiftedPrimes n F j) :=
+        (Nat.coprime_primes (shiftedPrimes_prime n F i) (shiftedPrimes_prime n F j)).mpr h_ne
+      exact Nat.Coprime.mul_left hcop_Mj hcop_ij
+    rw [foldl_crtCombinePair_eq_shifted F localRoots k h_head rest
+      (M * shiftedPrimes n F i) hM' hnodup_rest hcop_rest]
+    rw [mul_assoc]
+
+lemma two_pow_le_prod_shiftedPrimes (n : ℕ) (F : InstanceSATPlus 2) :
+    2 ^ n ≤ ∏ i : Fin n, shiftedPrimes n F i := by
+  calc
+    2 ^ n = ∏ _i : Fin n, (2 : ℕ) := by simp
+    _ ≤ ∏ i : Fin n, shiftedPrimes n F i :=
+      Finset.prod_le_prod fun i _ => (shiftedPrimes_prime n F i).two_le
+
+lemma garnerCRTReconstructNat_eq_witness_shifted
+    (n : ℕ) (F : InstanceSATPlus 2)
+    (localRoots : (i : Fin n) → List (ZMod (shiftedPrimes n F i)))
+    (k : Fin (2 ^ n))
+    (_ : evalSATPlus 2 n F k = true)
+    (h_head : ∀ i : Fin n,
+      headResidue (shiftedPrimes n F) localRoots i = ((k : ℕ) : ZMod (shiftedPrimes n F i))) :
+    garnerCRTReconstructNat (shiftedPrimes n F) localRoots = k.val := by
+  unfold garnerCRTReconstructNat
+  dsimp only
+  have hinit : (0, 1) = (k.val % 1, 1) := by
+    rw [Nat.mod_one]
+  rw [hinit]
+  have hnodup : (List.ofFn (fun i : Fin n => i)).Nodup :=
+    List.nodup_ofFn.mpr Function.injective_id
+  have hcop1 : ∀ i ∈ List.ofFn (fun i : Fin n => i), Nat.Coprime 1 (shiftedPrimes n F i) :=
+    fun i _ => Nat.coprime_one_left _
+  rw [foldl_crtCombinePair_eq_shifted F localRoots k.val h_head
+        (List.ofFn (fun i : Fin n => i)) 1 Nat.one_pos hnodup hcop1]
+  simp only [one_mul]
+  have hprod : ((List.ofFn (fun i : Fin n => i)).map (shiftedPrimes n F)).prod =
+      ∏ i : Fin n, shiftedPrimes n F i := by
+    rw [List.map_ofFn]
+    exact List.prod_ofFn
+  rw [hprod]
+  have hlt : k.val < ∏ i : Fin n, shiftedPrimes n F i :=
+    lt_of_lt_of_le k.isLt (two_pow_le_prod_shiftedPrimes n F)
+  exact Nat.mod_eq_of_lt hlt
+
+theorem garnerCRTCandidate_completeness_shifted (n : ℕ) (F : InstanceSATPlus 2)
+    (localRoots : (i : Fin n) → List (ZMod (shiftedPrimes n F i)))
+    (h_sat : ∃ k : Fin (2 ^ n), evalSATPlus 2 n F k = true ∧
+      ∀ i : Fin n, ((k : ℕ) : ZMod (shiftedPrimes n F i)) ∈ localRoots i) :
+    ∃ k_crt : Fin (2 ^ n),
+      garnerCRTCandidate (shiftedPrimes n F)
+        (alignedLocalRoots (shiftedPrimes n F) F localRoots) = some k_crt ∧
+      evalSATPlus 2 n F k_crt = true := by
+  rcases exists_selectedResidue_eq_witness (shiftedPrimes n F) F localRoots h_sat with
+    ⟨k₀, hk₀_sat, hk₀_mem, hk₀_sel⟩
+  refine ⟨k₀, ?_, hk₀_sat⟩
+  apply garnerCRTCandidate_eq_some_of_reconstruct_eq
+  apply garnerCRTReconstructNat_eq_witness_shifted n F
+    (alignedLocalRoots (shiftedPrimes n F) F localRoots) k₀ hk₀_sat
+  intro i
+  rw [headResidue_alignedLocalRoots]
+  exact hk₀_sel i
+
+
+theorem recombineCRTEffective_completeness_shifted (n : ℕ) (F : InstanceSATPlus 2)
+    (localRoots : (i : Fin n) → List (ZMod (shiftedPrimes n F i)))
+    (h_sat : ∃ k : Fin (2 ^ n), evalSATPlus 2 n F k = true ∧
+      ∀ i : Fin n, ((k : ℕ) : ZMod (shiftedPrimes n F i)) ∈ localRoots i) :
+    ∃ k_out : Fin (2 ^ n),
+      recombineCRTEffective (shiftedPrimes n F) F localRoots = some k_out := by
+  rcases garnerCRTCandidate_completeness_shifted n F localRoots h_sat with ⟨k_crt, h_garner, h_eval⟩
+  refine ⟨k_crt, ?_⟩
+  unfold recombineCRTEffective
+  simp [h_garner, h_eval]
+
+noncomputable def effectiveVerrou3Shifted :
+    Verrou3_PolyTimeCRTRecombinationFor shiftedPrimes where
+  recombine := fun n F localRoots =>
+    (recombineCRTOp (shiftedPrimes n F) F localRoots).run
+  poly_bound := Polynomial.C 2 * Polynomial.X + 1
+  cost_le_poly := by
+    intro n F localRoots
+    simp only [Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_C,
+      Polynomial.eval_X, Polynomial.eval_one]
+    have hcost := (recombineCRTOp (shiftedPrimes n F) F localRoots).h_cost
+    have hn : n ≤ inputSizeSATPlus 2 n F := by
+      unfold inputSizeSATPlus
+      omega
+    omega
+  soundness := by
+    intro n F localRoots k h_res
+    have hval := (recombineCRTOp (shiftedPrimes n F) F localRoots).h_spec
+    rw [hval] at h_res
+    exact recombineCRTEffective_soundness (shiftedPrimes n F) F localRoots k h_res
+  completeness := by
+    intro n F localRoots h_sat
+    have hval := (recombineCRTOp (shiftedPrimes n F) F localRoots).h_spec
+    rw [hval]
+    exact recombineCRTEffective_completeness_shifted n F localRoots h_sat
+
+structure CyclicPacketTransform (n : ℕ) (degBound : InstanceSATPlus 2 → ℕ) where
+  T : InstanceSATPlus 2 → InstanceSATPlus 2
+  generators : InstanceSATPlus 2 → List (ZMod (2 ^ n))
+  packet_cover : ∀ (F : InstanceSATPlus 2) (k : Fin (2 ^ n)),
+    evalSATPlus 2 n (T F) k = true →
+      ∃ g ∈ generators F, ((k : ℕ) : ZMod (2 ^ n)) ∈ AddSubgroup.zmultiples g
+  size_le : ∀ F : InstanceSATPlus 2,
+    inputSizeSATPlus 2 n (T F) ≤ inputSizeSATPlus 2 n F
+  card_le_deg : ∀ F : InstanceSATPlus 2,
+    (solFinset 2 n (T F)).card ≤ degBound (T F)
+  sound : ∀ (F : InstanceSATPlus 2) (k : Fin (2 ^ n)),
+    evalSATPlus 2 n (T F) k = true → evalSATPlus 2 n F k = true
+  complete : ∀ (F : InstanceSATPlus 2),
+    (∃ k : Fin (2 ^ n), evalSATPlus 2 n F k = true) →
+      ∃ k' : Fin (2 ^ n), evalSATPlus 2 n (T F) k' = true
+  roots_transfer : ∀ (F : InstanceSATPlus 2) (p : ℕ),
+    (∀ k : Fin (2 ^ n), evalSATPlus 2 n F k = true →
+      Polynomial.eval ((k : ℕ) : ZMod p) (polyAssocieMod 2 n p F) = 0) →
+    (∀ k : Fin (2 ^ n), evalSATPlus 2 n (T F) k = true →
+      Polynomial.eval ((k : ℕ) : ZMod p) (polyAssocieMod 2 n p (T F)) = 0)
+
+def boundedToModularExtractor
+    (E : ModularNewtonCRTExtractorBounded 2)
+    (τ : ∀ n : ℕ, CyclicPacketTransform n (E.degreeBound n)) :
+    ModularNewtonCRTExtractor 2 where
+  numPrimes := fun n F => E.numPrimes n ((τ n).T F)
+  primes := fun n F => E.primes n ((τ n).T F)
+  degreeBound := fun n F => E.degreeBound n ((τ n).T F)
+  crt_capacity := fun n F => E.crt_capacity n ((τ n).T F)
+  reconstructFromLocalRoots := fun n F => E.reconstructFromLocalRoots n ((τ n).T F)
+  poly_bound := E.poly_bound
+  cost_le_poly := fun n F => by
+    refine le_trans (E.cost_le_poly n ((τ n).T F)) ?_
+    rw [Polynomial.eval_eq_sum_range, Polynomial.eval_eq_sum_range]
+    exact Finset.sum_le_sum fun i _ =>
+      Nat.mul_le_mul_left _ (Nat.pow_le_pow_left ((τ n).size_le F) i)
+  spec_from_polyAssocie_and_crt := fun n F h_roots h_cap => by
+    have h_card : (solFinset 2 n ((τ n).T F)).card ≤ E.degreeBound n ((τ n).T F) :=
+      (τ n).card_le_deg F
+    have h_roots_T :
+        ∀ (i : Fin (E.numPrimes n ((τ n).T F))) (k : Fin (2 ^ n)),
+          evalSATPlus 2 n ((τ n).T F) k = true →
+          Polynomial.eval ((k : ℕ) : ZMod (E.primes n ((τ n).T F) i))
+            (polyAssocieMod 2 n (E.primes n ((τ n).T F) i) ((τ n).T F)) = 0 :=
+      fun i => (τ n).roots_transfer F (E.primes n ((τ n).T F) i) (h_roots i)
+    obtain ⟨h_sound_T, h_comp_T⟩ :=
+      E.spec_from_polyAssocie_and_crt n ((τ n).T F) h_card h_roots_T h_cap
+    refine ⟨fun k hk => (τ n).sound F k (h_sound_T k hk), fun h_sat => ?_⟩
+    exact h_comp_T ((τ n).complete F h_sat)
+
+noncomputable def effectiveExtractor : ModularNewtonCRTExtractorBounded 2 :=
+  extractorFromVerrousShifted
     effectiveVerrou1
     effectiveVerrou2
-    effectiveVerrou3
-    effective_coherent_local
+    effectiveVerrou3Shifted
+    effective_coherent_local_shifted
 
 theorem Standard_P_eq_NP {α : Type} (L : DecisionProblem α) :
     InClassP L ↔ InClassNP L :=
   Standard_P_eq_NP_from_NewtonCRT canonicalExtractor L
 
-theorem Effective_Standard_P_eq_NP {α : Type} (L : DecisionProblem α) :
+theorem Effective_cycleTransform_Standard_P_eq_NP
+    (τ : ∀ n : ℕ, CyclicPacketTransform n (effectiveExtractor.degreeBound n))
+    {α : Type} (L : DecisionProblem α) :
     InClassP L ↔ InClassNP L :=
-  Standard_P_eq_NP_from_NewtonCRT effectiveExtractor L
+  Standard_P_eq_NP_from_NewtonCRT (boundedToModularExtractor effectiveExtractor τ) L
 
 
 

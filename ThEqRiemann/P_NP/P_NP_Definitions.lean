@@ -351,6 +351,13 @@ structure PolyTimeSATSolver (Q : ℕ) where
     (∃ k : Fin (Q ^ n), evalSATPlus Q n F k = true) →
     ∃ k_wit : Fin (Q ^ n), (run n F).val = some k_wit
 
+
+
+
+
+
+
+
 structure EffectiveModularClosure (Q : ℕ) where
   numPrimes : ℕ → InstanceSATPlus Q → ℕ
   primes : (n : ℕ) → (F : InstanceSATPlus Q) → Fin (numPrimes n F) → ℕ
@@ -449,6 +456,37 @@ structure ModularNewtonCRTExtractor (Q : ℕ) where
 
 noncomputable def canonicalPrimes (n : ℕ) (i : Fin n) : ℕ :=
   Nat.nth Nat.Prime i.val
+
+noncomputable def shiftedPrimes (n : ℕ) (F : InstanceSATPlus 2) (i : Fin n) : ℕ :=
+  Nat.nth Nat.Prime (inputSizeSATPlus 2 n F + i.val)
+
+lemma shiftedPrimes_prime (n : ℕ) (F : InstanceSATPlus 2) (i : Fin n) :
+    Nat.Prime (shiftedPrimes n F i) := by
+  dsimp [shiftedPrimes]
+  exact Nat.nth_mem_of_infinite Nat.infinite_setOfPred_prime _
+
+
+lemma inputSize_lt_shiftedPrimes (n : ℕ) (F : InstanceSATPlus 2) (i : Fin n) :
+    inputSizeSATPlus 2 n F < shiftedPrimes n F i := by
+  dsimp [shiftedPrimes]
+  have h_ge : inputSizeSATPlus 2 n F + i.val + 2 ≤
+      Nat.nth Nat.Prime (inputSizeSATPlus 2 n F + i.val) := by
+    induction (inputSizeSATPlus 2 n F + i.val) with
+    | zero =>
+      have h0 : Nat.nth Nat.Prime 0 = 2 := by
+        simp [Nat.nth_prime_zero_eq_two]
+      omega
+    | succ m ih =>
+      have h_strict : Nat.nth Nat.Prime m < Nat.nth Nat.Prime (m + 1) :=
+        Nat.nth_strictMono Nat.infinite_setOfPred_prime (Nat.lt_succ_self m)
+      omega
+  omega
+
+
+
+
+
+
 
 -------------------------------------------------------------------------
 
@@ -775,6 +813,30 @@ structure Verrou3_PolyTimeCRTRecombination where
       ∀ i : Fin n, ((k : ℕ) : ZMod (canonicalPrimes n i)) ∈ localRoots i) →
     ∃ k_out : Fin (2 ^ n), (recombine n F localRoots).val = some k_out
 
+structure Verrou3_PolyTimeCRTRecombinationFor
+    (primes : (n : ℕ) → InstanceSATPlus 2 → Fin n → ℕ) where
+  recombine :
+    (n : ℕ) → (F : InstanceSATPlus 2) →
+    (localRoots : (i : Fin n) → List (ZMod (primes n F i))) →
+    CostM (Option (Fin (2 ^ n)))
+  poly_bound : Polynomial ℕ
+  cost_le_poly : ∀ (n : ℕ) (F : InstanceSATPlus 2)
+    (localRoots : (i : Fin n) → List (ZMod (primes n F i))),
+    (recombine n F localRoots).cost ≤ poly_bound.eval (inputSizeSATPlus 2 n F)
+  soundness : ∀ (n : ℕ) (F : InstanceSATPlus 2)
+    (localRoots : (i : Fin n) → List (ZMod (primes n F i)))
+    (k : Fin (2 ^ n)),
+    (recombine n F localRoots).val = some k → evalSATPlus 2 n F k = true
+  completeness : ∀ (n : ℕ) (F : InstanceSATPlus 2)
+    (localRoots : (i : Fin n) → List (ZMod (primes n F i))),
+    (∃ k : Fin (2 ^ n), evalSATPlus 2 n F k = true ∧
+      ∀ i : Fin n, ((k : ℕ) : ZMod (primes n F i)) ∈ localRoots i) →
+    ∃ k_out : Fin (2 ^ n), (recombine n F localRoots).val = some k_out
+
+
+
+
+
 
 noncomputable def fullModularPipelineAlg
     (V1 : Verrou1_PolyTimeTrace)
@@ -789,6 +851,22 @@ noncomputable def fullModularPipelineAlg
   let localRootsVal : (i : Fin n) → List (ZMod (canonicalPrimes n i)) :=
     fun i => (localStage i).val
   V3.recombine n F localRootsVal
+
+noncomputable def fullModularPipelineAlgFor
+    (primes : (n : ℕ) → InstanceSATPlus 2 → Fin n → ℕ)
+    (V1 : Verrou1_PolyTimeTrace)
+    (V2 : Verrou2_PolyTimeLocalRoots)
+    (V3 : Verrou3_PolyTimeCRTRecombinationFor primes)
+    (n : ℕ) (F : InstanceSATPlus 2) : CostM (Option (Fin (2 ^ n))) :=
+  let localStage : (i : Fin n) → CostM (List (ZMod (primes n F i))) :=
+    fun i =>
+      let p_i := primes n F i
+      let oracle : ℕ → CostM (ZMod p_i) := fun m => V1.computeTrace n p_i m F
+      V2.extractLocalRoots n p_i F oracle
+  let localRootsVal : (i : Fin n) → List (ZMod (primes n F i)) :=
+    fun i => (localStage i).val
+  V3.recombine n F localRootsVal
+
 
 
 def computeTraceOp (V1 : Verrou1_PolyTimeTrace)
@@ -886,6 +964,65 @@ noncomputable def recombineCRTVal (n : ℕ) (F : InstanceSATPlus 2) : Option (Fi
     some (h.choose)
   else
     none
+
+
+
+------------------------------------------------------------------------
+lemma crt_capacity_shifted (n : ℕ) (F : InstanceSATPlus 2) :
+    2 ^ n ≤ prodPrimes n (shiftedPrimes n F) := by
+  unfold prodPrimes
+  calc
+    2 ^ n = ∏ _i : Fin n, 2 := by simp
+    _ ≤ ∏ i : Fin n, shiftedPrimes n F i := by
+      apply Finset.prod_le_prod
+      intro i _
+      exact (shiftedPrimes_prime n F i).two_le
+
+
+structure ModularNewtonCRTExtractorBounded (Q : ℕ) where
+  numPrimes : ℕ → InstanceSATPlus Q → ℕ
+  primes : (n : ℕ) → (F : InstanceSATPlus Q) → Fin (numPrimes n F) → ℕ
+  degreeBound : ℕ → InstanceSATPlus Q → ℕ
+  crt_capacity : ∀ (n : ℕ) (F : InstanceSATPlus Q),
+    Q ^ n ≤ prodPrimes (numPrimes n F) (primes n F)
+  reconstructFromLocalRoots :
+    (n : ℕ) → (F : InstanceSATPlus Q) → CostM (Option (Fin (Q ^ n)))
+  poly_bound : Polynomial ℕ
+  cost_le_poly : ∀ (n : ℕ) (F : InstanceSATPlus Q),
+    (reconstructFromLocalRoots n F).cost ≤ poly_bound.eval (inputSizeSATPlus Q n F)
+  spec_from_polyAssocie_and_crt : ∀ (n : ℕ) (F : InstanceSATPlus Q),
+    (solFinset Q n F).card ≤ degreeBound n F →
+    (∀ (i : Fin (numPrimes n F)) (k : Fin (Q ^ n)),
+      evalSATPlus Q n F k = true →
+        (polyAssocieMod Q n (primes n F i) F).eval ((k : ℕ) : ZMod (primes n F i)) = 0) →
+    Q ^ n ≤ prodPrimes (numPrimes n F) (primes n F) →
+    ((∀ k : Fin (Q ^ n), (reconstructFromLocalRoots n F).val =
+      some k → evalSATPlus Q n F k = true) ∧
+     ((∃ k : Fin (Q ^ n), evalSATPlus Q n F k = true) →
+        ∃ k : Fin (Q ^ n), (reconstructFromLocalRoots n F).val = some k))
+
+
+structure EffectiveModularClosureBounded (Q : ℕ) where
+  numPrimes : ℕ → InstanceSATPlus Q → ℕ
+  primes : (n : ℕ) → (F : InstanceSATPlus Q) → Fin (numPrimes n F) → ℕ
+  degreeBound : ℕ → InstanceSATPlus Q → ℕ
+  extractWitness : (n : ℕ) → (F : InstanceSATPlus Q) → CostM (Option (Fin (Q ^ n)))
+  spec_from_moments :
+    ∀ (n : ℕ) (F : InstanceSATPlus Q),
+      (solFinset Q n F).card ≤ degreeBound n F →
+      (∀ (i : Fin (numPrimes n F)) (m : ℕ),
+        Matrix.trace (M_m_SAT_mod Q n (primes n F i) F m) =
+          ∑ k ∈ Finset.univ.filter (fun k : Fin (Q ^ n) => evalSATPlus Q n F k = true),
+            ((k : ℕ) : ZMod (primes n F i)) ^ m) →
+      (∀ k : Fin (Q ^ n), (extractWitness n F).val = some k → evalSATPlus Q n F k = true) ∧
+      ((∃ k : Fin (Q ^ n), evalSATPlus Q n F k = true) →
+        ∃ k_wit : Fin (Q ^ n), (extractWitness n F).val = some k_wit)
+  poly_bound : Polynomial ℕ
+  cost_le_poly :
+    ∀ (n : ℕ) (F : InstanceSATPlus Q),
+      (extractWitness n F).cost ≤ poly_bound.eval (inputSizeSATPlus Q n F)
+
+
 
 
 end P_NP_Def
