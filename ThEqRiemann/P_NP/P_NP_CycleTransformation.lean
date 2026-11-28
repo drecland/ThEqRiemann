@@ -6,7 +6,36 @@ namespace P_NP_CycleTransform
 
 open P_NP_Def P_NP
 
+/- rappel sur la structure:
+structure CyclicPacketTransform (n : ℕ) (degBound : InstanceSATPlus 2 → ℕ) where
+  T : InstanceSATPlus 2 → InstanceSATPlus 2
+  generators : InstanceSATPlus 2 → List (ZMod (2 ^ n))
+  packet_cover : ∀ (F : InstanceSATPlus 2) (k : Fin (2 ^ n)),
+    evalSATPlus 2 n (T F) k = true →
+      ∃ g ∈ generators F, ((k : ℕ) : ZMod (2 ^ n)) ∈ AddSubgroup.zmultiples g
+  size_le : ∀ F : InstanceSATPlus 2,
+    inputSizeSATPlus 2 n (T F) ≤ inputSizeSATPlus 2 n F
+  card_le_deg : ∀ F : InstanceSATPlus 2,
+    (solFinset 2 n (T F)).card ≤ degBound (T F)
+  sound : ∀ (F : InstanceSATPlus 2) (k : Fin (2 ^ n)),
+    evalSATPlus 2 n (T F) k = true → evalSATPlus 2 n F k = true
+  complete : ∀ (F : InstanceSATPlus 2),
+    (∃ k : Fin (2 ^ n), evalSATPlus 2 n F k = true) →
+      ∃ k' : Fin (2 ^ n), evalSATPlus 2 n (T F) k' = true
+  roots_transfer : ∀ (F : InstanceSATPlus 2) (p : ℕ),
+    (∀ k : Fin (2 ^ n), evalSATPlus 2 n F k = true →
+      Polynomial.eval ((k : ℕ) : ZMod p) (polyAssocieMod 2 n p F) = 0) →
+    (∀ k : Fin (2 ^ n), evalSATPlus 2 n (T F) k = true →
+      Polynomial.eval ((k : ℕ) : ZMod p) (polyAssocieMod 2 n p (T F)) = 0)
 
+noncomputable def effectiveExtractor : ModularNewtonCRTExtractorBounded 2 :=
+  extractorFromVerrousShifted
+    effectiveVerrou1
+    effectiveVerrou2
+    effectiveVerrou3Shifted
+    effective_coherent_local_shifted
+
+-/
 
 /-
 Pour démontrer ce résultat, l'idée est de venir regrouper les solutions

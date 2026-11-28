@@ -1,4 +1,4 @@
-import Mathlib
+import mathlib
 import ThEqRiemann.IntegralResolutionTheorem.ResIntegralDef
 import ThEqRiemann.IntegralResolutionTheorem.IntResTheorem
 import ThEqRiemann.IntegralResolutionTheorem.CircleIntegration2
@@ -2761,7 +2761,7 @@ structure CyclicPacketTransform (n : ℕ) (degBound : InstanceSATPlus 2 → ℕ)
     evalSATPlus 2 n (T F) k = true →
       ∃ g ∈ generators F, ((k : ℕ) : ZMod (2 ^ n)) ∈ AddSubgroup.zmultiples g
   size_le : ∀ F : InstanceSATPlus 2,
-    inputSizeSATPlus 2 n (T F) ≤ inputSizeSATPlus 2 n F
+    inputSizeSATPlus 2 n (T F) ≤ 2 * inputSizeSATPlus 2 n F + 1
   card_le_deg : ∀ F : InstanceSATPlus 2,
     (solFinset 2 n (T F)).card ≤ degBound (T F)
   sound : ∀ (F : InstanceSATPlus 2) (k : Fin (2 ^ n)),
@@ -2777,16 +2777,19 @@ structure CyclicPacketTransform (n : ℕ) (degBound : InstanceSATPlus 2 → ℕ)
 
 def boundedToModularExtractor
     (E : ModularNewtonCRTExtractorBounded 2)
-    (τ : ∀ n : ℕ, CyclicPacketTransform n (E.degreeBound n)) :
+    (τ : ∀ n : ℕ, CyclicPacketTransform n (E.degreeBound n))
+    (P : Polynomial ℕ)
+    (hP : ∀ x : ℕ, E.poly_bound.eval (2 * x + 1) ≤ P.eval x) :
     ModularNewtonCRTExtractor 2 where
   numPrimes := fun n F => E.numPrimes n ((τ n).T F)
   primes := fun n F => E.primes n ((τ n).T F)
   degreeBound := fun n F => E.degreeBound n ((τ n).T F)
   crt_capacity := fun n F => E.crt_capacity n ((τ n).T F)
   reconstructFromLocalRoots := fun n F => E.reconstructFromLocalRoots n ((τ n).T F)
-  poly_bound := E.poly_bound
+  poly_bound := P
   cost_le_poly := fun n F => by
     refine le_trans (E.cost_le_poly n ((τ n).T F)) ?_
+    refine le_trans ?_ (hP (inputSizeSATPlus 2 n F))
     rw [Polynomial.eval_eq_sum_range, Polynomial.eval_eq_sum_range]
     exact Finset.sum_le_sum fun i _ =>
       Nat.mul_le_mul_left _ (Nat.pow_le_pow_left ((τ n).size_le F) i)
@@ -2804,6 +2807,22 @@ def boundedToModularExtractor
     refine ⟨fun k hk => (τ n).sound F k (h_sound_T k hk), fun h_sat => ?_⟩
     exact h_comp_T ((τ n).complete F h_sat)
 
+def singletonInstance (n : ℕ) (k₀ : Fin (2 ^ n)) : InstanceSATPlus 2 :=
+  List.ofFn fun i : Fin n =>
+    [(i.val, ⟨(k₀.val / 2 ^ i.val) % 2, Nat.mod_lt _ (by decide)⟩)]
+
+lemma eval_polyAssocieMod_eq_zero_of_evalSATPlus {n p : ℕ}
+    (G : InstanceSATPlus 2) (k : Fin (2 ^ n))
+    (hk : evalSATPlus 2 n G k = true) :
+    Polynomial.eval ((k : ℕ) : ZMod p) (polyAssocieMod 2 n p G) = 0 := by
+  unfold polyAssocieMod
+  rw [Polynomial.eval_prod]
+  apply Finset.prod_eq_zero (i := k)
+  · simp [solFinset, hk]
+  · simp
+
+
+
 noncomputable def effectiveExtractor : ModularNewtonCRTExtractorBounded 2 :=
   extractorFromVerrousShifted
     effectiveVerrou1
@@ -2819,8 +2838,11 @@ theorem Effective_cycleTransform_Standard_P_eq_NP
     (τ : ∀ n : ℕ, CyclicPacketTransform n (effectiveExtractor.degreeBound n))
     {α : Type} (L : DecisionProblem α) :
     InClassP L ↔ InClassNP L :=
-  Standard_P_eq_NP_from_NewtonCRT (boundedToModularExtractor effectiveExtractor τ) L
-
+  Standard_P_eq_NP_from_NewtonCRT
+    (boundedToModularExtractor effectiveExtractor τ
+      (effectiveExtractor.poly_bound.comp (Polynomial.C 2 * Polynomial.X + Polynomial.C 1))
+      (fun x => by simp [Polynomial.eval_comp]))
+    L
 
 
 
