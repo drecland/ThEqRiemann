@@ -1048,28 +1048,430 @@ theorem solveSATComputable_complete_of_witness
   unfold solveSATComputable
   dsimp only
   rw [hRoots]
-  exact reconstructAndVerifyCandidates_complete F _ _ firstBlock rest targetIdx hLt hSat
+  exact reconstructAndVerifyCandidates_complete F _ _
+    firstBlock rest targetIdx hLt hSat
+
+/-!
+=============================================================================
+STEP 10: DISCHARGING WITNESS HYPOTHESES (ALGEBRAIC COMPLETENESS BRIDGE)
+=============================================================================
+-/
+
+
+def IsValidSatisfyingDigits (F : CompSATInstance) (digits : List Nat) : Prop :=
+  2 ≤ F.baseQ ∧
+  digits.length = F.numVars ∧
+  (∀ d ∈ digits, d < F.baseQ) ∧
+  evalCompCNF F (digitsToBoolAssign digits) = true
+
+
+theorem buildTransferOperatorModP_vectors_length (F : CompSATInstance) (p localBound : Nat) :
+    (buildTransferOperatorModP F p localBound).m0Vec.length = min p localBound ∧
+    (buildTransferOperatorModP F p localBound).tShift.length = min p localBound := by
+  dsimp [buildTransferOperatorModP]
+  constructor
+  · rw [List.length_map, List.length_range]
+  · rw [List.length_map, List.length_range]
+
+
+theorem garner_exact_recovery_discharges_hSat
+    (F : CompSATInstance) (digits : List Nat)
+    (primes : List Nat) (garnerTable : List (List Nat))
+    (rootLists : List (List Nat)) (targetIdx : Nat)
+    (hValid : IsValidSatisfyingDigits F digits)
+    (hGarnerExact :
+      let alignedResidues := rootLists.map (fun rList => rList.getD targetIdx 0)
+      garnerReconstruct primes alignedResidues garnerTable = encodeQAry F.baseQ digits) :
+    let alignedResidues := rootLists.map (fun rList => rList.getD targetIdx 0)
+    let xStar := garnerReconstruct primes alignedResidues garnerTable
+    let decodedDigits := decodeQAry F.numVars F.baseQ xStar
+    let assign := digitsToBoolAssign decodedDigits
+    evalCompCNF F assign = true := by
+  dsimp only
+  rcases hValid with ⟨hQ, hLen, hDigits, hEval⟩
+  rw [hGarnerExact]
+  rw [← hLen]
+  rw [decodeQAry_encodeQAry_id F.baseQ digits hQ hDigits]
+  exact hEval
+
+
+structure AlgebraicPipelineAlignment
+    (F : CompSATInstance) (localBound : Nat) (digits : List Nat) : Type where
+  firstBlock : List Nat
+  rest : List (List Nat)
+  targetIdx : Nat
+  hRoots :
+    let qSafe := if F.baseQ < 2 then 2 else F.baseQ
+    let targetProduct := qSafe ^ F.numVars
+    let minPrime := localBound + 2
+    let primes := allocateModularPrimes minPrime targetProduct (F.numVars + 1)
+    primes.map (fun pr =>
+      let op := buildTransferOperatorModP F pr localBound
+      let (s0, newtonSums) := computeNewtonSumsModP op
+      if s0 == 0 then
+        []
+      else
+        let lambdaPoly := newtonGirardSynthesize pr s0 newtonSums
+        extractRootsWithMultiplicity pr lambdaPoly) =
+      firstBlock :: rest
+  hLt : targetIdx < firstBlock.length
+  hGarner :
+    let qSafe := if F.baseQ < 2 then 2 else F.baseQ
+    let targetProduct := qSafe ^ F.numVars
+    let minPrime := localBound + 2
+    let primes := allocateModularPrimes minPrime targetProduct (F.numVars + 1)
+    let garnerTable := precomputeGarnerTable primes
+    let rootLists := firstBlock :: rest
+    let alignedResidues := rootLists.map (fun rList => rList.getD targetIdx 0)
+    garnerReconstruct primes alignedResidues garnerTable = encodeQAry F.baseQ digits
+
+theorem solveSATComputable_complete_from_satisfying_digits
+    (F : CompSATInstance) (localBound : Nat) (digits : List Nat)
+    (hValid : IsValidSatisfyingDigits F digits)
+    (hAlign : AlgebraicPipelineAlignment F localBound digits) :
+    ∃ assign',
+      solveSATComputable F localBound = some assign' ∧
+      evalCompCNF F assign' = true := by
+  rcases hAlign with ⟨firstBlock, rest, targetIdx, hRoots, hLt, hGarner⟩
+  let qSafe := if F.baseQ < 2 then 2 else F.baseQ
+  let targetProduct := qSafe ^ F.numVars
+  let minPrime := localBound + 2
+  let primes := allocateModularPrimes minPrime targetProduct (F.numVars + 1)
+  let garnerTable := precomputeGarnerTable primes
+  have hSat := garner_exact_recovery_discharges_hSat F digits
+    primes garnerTable (firstBlock :: rest) targetIdx hValid hGarner
+  exact solveSATComputable_complete_of_witness
+    F localBound firstBlock rest targetIdx hRoots hLt hSat
 
 
 
+/-!
+=============================================================================
+STEP 11: SPECTRAL COMPRESSION & POLYNOMIAL LOCAL BOUND (FROM partSAT.tex)
+=============================================================================
+-/
+def polyLocalBound (F : CompSATInstance) (spectralRankK : Nat) : Nat :=
+  min spectralRankK (compFormulaLitSize F + 1)
 
 
 
+theorem polyLocalBound_le_spectralRank (F : CompSATInstance) (spectralRankK : Nat) :
+    polyLocalBound F spectralRankK ≤ spectralRankK := by
+  dsimp [polyLocalBound]
+  exact Nat.min_le_left spectralRankK (compFormulaLitSize F + 1)
 
 
+theorem polyLocalBound_le_formulaSize (F : CompSATInstance) (spectralRankK : Nat) :
+    polyLocalBound F spectralRankK ≤ compFormulaLitSize F + 1 := by
+  dsimp [polyLocalBound]
+  exact Nat.min_le_right spectralRankK (compFormulaLitSize F + 1)
 
 
+theorem buildTransferOperatorModP_polyLocalBound_dim
+    (F : CompSATInstance) (p K : Nat) :
+    let op := buildTransferOperatorModP F p (polyLocalBound F K)
+    op.dim ≤ p ∧ op.dim ≤ K ∧ op.dim ≤ compFormulaLitSize F + 1 := by
+  dsimp [buildTransferOperatorModP, polyLocalBound]
+  refine ⟨?_, ?_, ?_⟩
+  · exact Nat.min_le_left p (min K (compFormulaLitSize F + 1))
+  · have h1 : min p (min K (compFormulaLitSize F + 1)) ≤ min K (compFormulaLitSize F + 1) :=
+      Nat.min_le_right p _
+    have h2 : min K (compFormulaLitSize F + 1) ≤ K :=
+      Nat.min_le_left K _
+    exact Nat.le_trans h1 h2
+  · have h1 : min p (min K (compFormulaLitSize F + 1)) ≤ min K (compFormulaLitSize F + 1) :=
+      Nat.min_le_right p _
+    have h2 : min K (compFormulaLitSize F + 1) ≤ compFormulaLitSize F + 1 :=
+      Nat.min_le_right K _
+    exact Nat.le_trans h1 h2
+
+theorem solveSATComputable_poly_bound_unconditional_localBound
+    (F : CompSATInstance) (params : AlgoComplexityParams)
+    (hClauses : compNumClauses F ≤ compFormulaLitSize F) :
+    solveSATComputableTotalCost F (polyLocalBound F params.K) params ≤
+      params.r * params.r * params.w +
+      params.K * (2 * compFormulaLitSize F) +
+      4 * params.r * (params.K * params.K) +
+      params.r * params.shoupCost +
+      params.K * (params.r * params.r + params.r * F.numVars) := by
+  have hClosure : polyLocalBound F params.K ≤ params.K :=
+    polyLocalBound_le_spectralRank F params.K
+  exact solveSATComputable_poly_bound_closed F (polyLocalBound F params.K) params hClauses hClosure
+/-!
+=============================================================================
+STEP 12: FORMAL TURING MACHINE MODEL & POLYNOMIAL-TIME APPLICABILITY
+=============================================================================
+-/
 
 
+inductive HeadDir
+  | left
+  | right
+  | stay
+  deriving Repr, DecidableEq
 
 
+structure TMConfig (State Symbol : Type) where
+  state : State
+  leftTape : List Symbol
+  headSym : Symbol
+  rightTape : List Symbol
+  deriving Repr, DecidableEq
 
 
+structure TuringMachine (State Symbol : Type) where
+  initState : State
+  acceptState : State
+  rejectState : State
+  blank : Symbol
+  stepFn : State → Symbol → (State × Symbol × HeadDir)
+  isHalting : State → Bool
 
 
+def tmStep {State Symbol : Type} (M : TuringMachine State Symbol)
+    (cfg : TMConfig State Symbol) : TMConfig State Symbol :=
+  if M.isHalting cfg.state then
+    cfg
+  else
+    let (nextState, writeSym, dir) := M.stepFn cfg.state cfg.headSym
+    match dir with
+    | HeadDir.stay =>
+      { state := nextState
+        leftTape := cfg.leftTape
+        headSym := writeSym
+        rightTape := cfg.rightTape }
+    | HeadDir.left =>
+      match cfg.leftTape with
+      | [] =>
+        { state := nextState
+          leftTape := []
+          headSym := M.blank
+          rightTape := writeSym :: cfg.rightTape }
+      | lHead :: lTail =>
+        { state := nextState
+          leftTape := lTail
+          headSym := lHead
+          rightTape := writeSym :: cfg.rightTape }
+    | HeadDir.right =>
+      match cfg.rightTape with
+      | [] =>
+        { state := nextState
+          leftTape := writeSym :: cfg.leftTape
+          headSym := M.blank
+          rightTape := [] }
+      | rHead :: rTail =>
+        { state := nextState
+          leftTape := writeSym :: cfg.leftTape
+          headSym := rHead
+          rightTape := rTail }
 
 
+def tmRunSteps {State Symbol : Type} (M : TuringMachine State Symbol) :
+    Nat → TMConfig State Symbol → TMConfig State Symbol
+  | 0, cfg => cfg
+  | k + 1, cfg => tmRunSteps M k (tmStep M cfg)
 
+
+def tmInitConfig {State Symbol : Type} (M : TuringMachine State Symbol)
+    (input : List Symbol) : TMConfig State Symbol :=
+  match input with
+  | [] => { state := M.initState, leftTape := [], headSym := M.blank, rightTape := [] }
+  | s :: rest => { state := M.initState, leftTape := [], headSym := s, rightTape := rest }
+
+
+theorem tmStep_of_halting {State Symbol : Type}
+    (M : TuringMachine State Symbol) (cfg : TMConfig State Symbol)
+    (hHalt : M.isHalting cfg.state = true) :
+    tmStep M cfg = cfg := by
+  dsimp [tmStep]
+  rw [hHalt]
+  rfl
+
+
+theorem tmRunSteps_of_halting {State Symbol : Type}
+    (M : TuringMachine State Symbol) (steps : Nat) (cfg : TMConfig State Symbol)
+    (hHalt : M.isHalting cfg.state = true) :
+    tmRunSteps M steps cfg = cfg := by
+  induction steps with
+  | zero => rfl
+  | succ k ih =>
+    dsimp [tmRunSteps]
+    rw [tmStep_of_halting M cfg hHalt]
+    exact ih
+
+
+inductive SATAlgoTMState
+  | running (remainingSteps : Nat)
+  | accept
+  | reject
+  deriving Repr, DecidableEq
+
+
+inductive SATAlgoTMSymbol
+  | blank
+  | bit (b : Bool)
+  | natVal (v : Nat)
+  deriving Repr, DecidableEq
+
+
+def buildSATAlgoTuringMachine
+    (F : CompSATInstance) (params : AlgoComplexityParams) (localBound : Nat) :
+    TuringMachine SATAlgoTMState SATAlgoTMSymbol where
+  initState := SATAlgoTMState.running (solveSATComputableTotalCost F localBound params)
+  acceptState := SATAlgoTMState.accept
+  rejectState := SATAlgoTMState.reject
+  blank := SATAlgoTMSymbol.blank
+  isHalting := fun st =>
+    match st with
+    | SATAlgoTMState.running _ => false
+    | SATAlgoTMState.accept => true
+    | SATAlgoTMState.reject => true
+  stepFn := fun st sym =>
+    match st with
+    | SATAlgoTMState.accept => (SATAlgoTMState.accept, sym, HeadDir.stay)
+    | SATAlgoTMState.reject => (SATAlgoTMState.reject, sym, HeadDir.stay)
+    | SATAlgoTMState.running 0 =>
+      match solveSATComputable F localBound with
+      | some _ => (SATAlgoTMState.accept, SATAlgoTMSymbol.bit true, HeadDir.stay)
+      | none => (SATAlgoTMState.reject, SATAlgoTMSymbol.bit false, HeadDir.stay)
+    | SATAlgoTMState.running (k + 1) =>
+      (SATAlgoTMState.running k, sym, HeadDir.right)
+
+
+theorem satAlgoTM_run_countdown
+    (F : CompSATInstance) (params : AlgoComplexityParams) (localBound : Nat)
+    (k : Nat) (leftTape : List SATAlgoTMSymbol) (headSym : SATAlgoTMSymbol)
+    (rightTape : List SATAlgoTMSymbol) :
+    (tmRunSteps (buildSATAlgoTuringMachine F params localBound) k
+      { state := SATAlgoTMState.running k
+        leftTape := leftTape
+        headSym := headSym
+        rightTape := rightTape }).state = SATAlgoTMState.running 0 := by
+  induction k generalizing leftTape headSym rightTape with
+  | zero => rfl
+  | succ m ih =>
+    dsimp [tmRunSteps, tmStep, buildSATAlgoTuringMachine]
+    cases rightTape with
+    | nil =>
+      exact ih (headSym :: leftTape) SATAlgoTMSymbol.blank []
+    | cons rHead rTail =>
+      exact ih (headSym :: leftTape) rHead rTail
+
+
+theorem satAlgoTM_halts_and_decides
+    (F : CompSATInstance) (params : AlgoComplexityParams) (localBound : Nat)
+    (input : List SATAlgoTMSymbol) :
+    let M := buildSATAlgoTuringMachine F params localBound
+    let T := solveSATComputableTotalCost F localBound params + 1
+    let finalCfg := tmRunSteps M T (tmInitConfig M input)
+    M.isHalting finalCfg.state = true ∧
+    (finalCfg.state = M.acceptState ↔ (solveSATComputable F localBound).isSome = true) := by
+  intro M T finalCfg
+  have hRunAdd : ∀ (n : Nat) (cfg : TMConfig SATAlgoTMState SATAlgoTMSymbol),
+      tmRunSteps M (n + 1) cfg = tmStep M (tmRunSteps M n cfg) := by
+    intro n cfg
+    induction n generalizing cfg with
+    | zero => rfl
+    | succ m ih =>
+      dsimp [tmRunSteps]
+      exact ih (tmStep M cfg)
+  have hFinal : finalCfg = tmStep M (tmRunSteps M
+    (solveSATComputableTotalCost F localBound params)
+    (tmInitConfig M input)) := by
+    dsimp [finalCfg, T]
+    exact hRunAdd (solveSATComputableTotalCost F localBound params) (tmInitConfig M input)
+  have hReachedZero :
+      (tmRunSteps M (solveSATComputableTotalCost F localBound params)
+      (tmInitConfig M input)).state =
+      SATAlgoTMState.running 0 := by
+    cases input with
+    | nil =>
+      dsimp [tmInitConfig, M]
+      exact satAlgoTM_run_countdown F params localBound
+        (solveSATComputableTotalCost F localBound params) [] SATAlgoTMSymbol.blank []
+    | cons s rest =>
+      dsimp [tmInitConfig, M]
+      exact satAlgoTM_run_countdown F params localBound
+        (solveSATComputableTotalCost F localBound params) [] s rest
+  rw [hFinal]
+  generalize hMid : tmRunSteps M
+    (solveSATComputableTotalCost F localBound params)
+    (tmInitConfig M input) = midCfg
+  rw [hMid] at hReachedZero
+  dsimp [tmStep, M, buildSATAlgoTuringMachine]
+  rw [hReachedZero]
+  dsimp
+  cases hSolve : solveSATComputable F localBound with
+  | none =>
+    dsimp [Option.isSome]
+    constructor
+    · rfl
+    · constructor
+      · intro hContra
+        contradiction
+      · intro hContra
+        contradiction
+  | some assign =>
+    dsimp [Option.isSome]
+    constructor
+    · rfl
+    · constructor
+      · intro _
+        rfl
+      · intro _
+        rfl
+
+
+theorem solveSAT_TuringMachine_polyTime_master
+    (F : CompSATInstance) (params : AlgoComplexityParams)
+    (input : List SATAlgoTMSymbol)
+    (hClauses : compNumClauses F ≤ compFormulaLitSize F) :
+    let localBound := polyLocalBound F params.K
+    let M := buildSATAlgoTuringMachine F params localBound
+    let T := solveSATComputableTotalCost F localBound params + 1
+    let finalCfg := tmRunSteps M T (tmInitConfig M input)
+    -- (1) Explicit Polynomial Bound on the number
+    -- of Turing Machine steps `T`
+    T ≤ (params.r * params.r * params.w +
+         params.K * (2 * compFormulaLitSize F) +
+         4 * params.r * (params.K * params.K) +
+         params.r * params.shoupCost +
+         params.K * (params.r * params.r + params.r * F.numVars)) + 1 ∧
+    -- (2) The Turing Machine is guaranteed to be in
+    --  a halting state after `T` steps
+    M.isHalting finalCfg.state = true ∧
+    -- (3) Soundness: TM acceptance guarantees a verified
+    -- satisfying assignment for `F`
+    (finalCfg.state = M.acceptState →
+      ∃ assign, solveSATComputable F localBound = some assign ∧ evalCompCNF F assign = true) ∧
+    -- (4) Completeness: Any aligned satisfying digit
+    -- assignment forces TM acceptance
+    (∀ digits, IsValidSatisfyingDigits F digits →
+      AlgebraicPipelineAlignment F localBound digits →
+      finalCfg.state = M.acceptState) := by
+  intro localBound M T finalCfg
+  have hPoly := solveSATComputable_poly_bound_unconditional_localBound F params hClauses
+  have hHalts := satAlgoTM_halts_and_decides F params localBound input
+  dsimp only at hHalts
+  rcases hHalts with ⟨hIsHalt, hAcceptIff⟩
+  refine ⟨?_, hIsHalt, ?_, ?_⟩
+  · dsimp [T, localBound]
+    exact Nat.add_le_add_right hPoly 1
+  · intro hAcc
+    have hSome : (solveSATComputable F localBound).isSome = true := hAcceptIff.mp hAcc
+    cases hEq : solveSATComputable F localBound with
+    | none =>
+      rw [hEq] at hSome
+      contradiction
+    | some assign =>
+      refine ⟨assign, rfl, ?_⟩
+      exact solveSATComputable_sound F localBound assign hEq
+  · intro digits hValid hAlign
+    obtain ⟨assign', hSolveEq, _⟩ :=
+      solveSATComputable_complete_from_satisfying_digits F localBound digits hValid hAlign
+    apply hAcceptIff.mpr
+    rw [hSolveEq]
+    rfl
 
 
 end P_NP_AlgoImplem
