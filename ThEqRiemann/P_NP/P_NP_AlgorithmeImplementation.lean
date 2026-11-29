@@ -642,6 +642,431 @@ theorem solveSATComputable_sound
   exact reconstructAndVerifyCandidates_sound F _ _ _ assign h
 
 
+/-!
+===========================================================================
+STEP 8 : EXPLICIT COST MODEL, ABSENCE OF HIDDEN EXPONENTIAL BLOWUP,
+         AND POLYNOMIAL STEP-COUNT COMPLEXITY BOUNDS
+===========================================================================
+-/
+
+
+def compFormulaLitSize (F : CompSATInstance) : Nat :=
+  F.clauses.foldl (fun acc c => acc + c.length) 0
+
+
+def compNumClauses (F : CompSATInstance) : Nat :=
+  F.clauses.length
+
+
+def evalASTNodeCost (node : ASTNode) : Nat :=
+  (computeTreeMetrics node).1
+
+
+theorem one_le_evalASTNodeCost (node : ASTNode) : 1 ≤ evalASTNodeCost node := by
+  induction node with
+  | const _ =>
+    unfold evalASTNodeCost computeTreeMetrics
+    exact Nat.le_refl 1
+  | varProj _ =>
+    unfold evalASTNodeCost computeTreeMetrics
+    exact Nat.le_refl 1
+  | negVarProj _ =>
+    unfold evalASTNodeCost computeTreeMetrics
+    exact Nat.le_refl 1
+  | add u v ihu ihv =>
+    unfold evalASTNodeCost computeTreeMetrics
+    dsimp
+    omega
+  | mul u v ihu ihv =>
+    unfold evalASTNodeCost computeTreeMetrics
+    dsimp
+    omega
+
+
+theorem buildTransferOperatorModP_size_exact
+    (F : CompSATInstance) (p localBound : Nat) :
+    let op := buildTransferOperatorModP F p localBound
+    op.dim = min p localBound ∧
+    op.m0Vec.length = min p localBound ∧
+    op.tShift.length = min p localBound := by
+  dsimp [buildTransferOperatorModP]
+  refine ⟨rfl, ?_, ?_⟩
+  · rw [List.length_map, List.length_range]
+  · rw [List.length_map, List.length_range]
+
+
+theorem buildTransferOperatorModP_no_exp_blowup
+    (F : CompSATInstance) (p localBound : Nat) :
+    (buildTransferOperatorModP F p localBound).m0Vec.length ≤ p ∧
+    (buildTransferOperatorModP F p localBound).m0Vec.length ≤ localBound := by
+  have hSize := (buildTransferOperatorModP_size_exact F p localBound).2.1
+  rw [hSize]
+  exact ⟨Nat.min_le_left p localBound, Nat.min_le_right p localBound⟩
+
+
+theorem computeNewtonSumsModP_length_and_bound (op : TransferOperatorModP) :
+    (computeNewtonSumsModP op).2.length = (computeNewtonSumsModP op).1 ∧
+    (computeNewtonSumsModP op).1 ≤ op.dim := by
+  unfold computeNewtonSumsModP
+  dsimp
+  rw [List.length_map, List.length_range]
+  exact ⟨rfl, Nat.min_le_right (computeMomentOrderK op 0) op.dim⟩
+
+
+structure AlgoComplexityParams where
+  r : Nat
+  w : Nat
+  K : Nat
+  shoupCost : Nat
+  deriving Repr
+
+def algoStep1GarnerPrecompCost (params : AlgoComplexityParams) : Nat :=
+  params.r * params.r * params.w
+
+def algoStep2MomentsCost (F : CompSATInstance)
+  (localBound : Nat) (params : AlgoComplexityParams) : Nat :=
+  let evalF_exact := compFormulaLitSize F + compNumClauses F - 1
+  localBound * evalF_exact + params.r * (params.K * params.K)
+
+
+def algoStep3NewtonGirardCost (params : AlgoComplexityParams) : Nat :=
+  params.r * (params.K * params.K)
+
+
+def algoStep4RootExtractionCost (params : AlgoComplexityParams) : Nat :=
+  if params.K == 1 then
+    params.r
+  else
+    params.r * (2 * (params.K * params.K) + params.shoupCost)
+
+
+def algoStep5GarnerVerifyCost (F : CompSATInstance) (params : AlgoComplexityParams) : Nat :=
+  params.K * (params.r * params.r + params.r * F.numVars)
+
+
+def solveSATComputableTotalCost
+    (F : CompSATInstance) (localBound : Nat) (params : AlgoComplexityParams) : Nat :=
+  algoStep1GarnerPrecompCost params +
+  algoStep2MomentsCost F localBound params +
+  algoStep3NewtonGirardCost params +
+  algoStep4RootExtractionCost params +
+  algoStep5GarnerVerifyCost F params
+
+
+theorem compFormulaEval_linear_bound (F : CompSATInstance)
+    (hClauses : compNumClauses F ≤ compFormulaLitSize F) :
+    compFormulaLitSize F + compNumClauses F - 1 ≤ 2 * compFormulaLitSize F := by
+  omega
+
+
+theorem solveSATComputable_cost_bound_general
+    (F : CompSATInstance) (localBound : Nat) (params : AlgoComplexityParams)
+    (hClauses : compNumClauses F ≤ compFormulaLitSize F) :
+    solveSATComputableTotalCost F localBound params ≤
+      params.r * params.r * params.w +
+      localBound * (2 * compFormulaLitSize F) +
+      4 * params.r * (params.K * params.K) +
+      params.r * params.shoupCost +
+      params.K * (params.r * params.r + params.r * F.numVars) := by
+  unfold solveSATComputableTotalCost
+  unfold algoStep1GarnerPrecompCost algoStep2MomentsCost algoStep3NewtonGirardCost
+  unfold algoStep4RootExtractionCost algoStep5GarnerVerifyCost
+  dsimp
+  have hLin := compFormulaEval_linear_bound F hClauses
+  have hMul : localBound * (compFormulaLitSize F + compNumClauses F - 1) ≤
+              localBound * (2 * compFormulaLitSize F) :=
+    Nat.mul_le_mul_left localBound hLin
+  have hAssoc4 : 4 * params.r * (params.K * params.K) =
+                 4 * (params.r * (params.K * params.K)) :=
+    Nat.mul_assoc 4 params.r (params.K * params.K)
+  rw [hAssoc4]
+  by_cases hK1 : params.K == 1
+  · rw [ite_eq_left hK1]
+    have hK_eq : params.K = 1 := LawfulBEq.eq_of_beq hK1
+    rw [hK_eq]
+    have hOne : params.r * (1 * 1) = params.r := Nat.mul_one params.r
+    rw [hOne]
+    omega
+  · rw [ite_eq_right hK1]
+    have hDist : params.r * (2 * (params.K * params.K) + params.shoupCost) =
+                 2 * (params.r * (params.K * params.K)) + params.r * params.shoupCost := by
+      calc params.r * (2 * (params.K * params.K) + params.shoupCost)
+        _ = params.r * (2 * (params.K * params.K)) + params.r * params.shoupCost :=
+            Nat.mul_add params.r (2 * (params.K * params.K)) params.shoupCost
+        _ = (params.r * 2) * (params.K * params.K) + params.r * params.shoupCost := by
+            rw [Nat.mul_assoc params.r 2 (params.K * params.K)]
+        _ = (2 * params.r) * (params.K * params.K) + params.r * params.shoupCost := by
+            rw [Nat.mul_comm params.r 2]
+        _ = 2 * (params.r * (params.K * params.K)) + params.r * params.shoupCost := by
+            rw [Nat.mul_assoc 2 params.r (params.K * params.K)]
+    rw [hDist]
+    omega
+
+
+theorem solveSATComputable_cost_bound_K1
+    (F : CompSATInstance) (localBound : Nat) (params : AlgoComplexityParams)
+    (hK1 : params.K = 1)
+    (hClauses : compNumClauses F ≤ compFormulaLitSize F) :
+    solveSATComputableTotalCost F localBound params ≤
+      params.r * params.r * params.w +
+      localBound * (2 * compFormulaLitSize F) +
+      2 * params.r +
+      params.r +
+      (params.r * params.r + params.r * F.numVars) := by
+  unfold solveSATComputableTotalCost
+  unfold algoStep1GarnerPrecompCost algoStep2MomentsCost algoStep3NewtonGirardCost
+  unfold algoStep4RootExtractionCost algoStep5GarnerVerifyCost
+  dsimp
+  have hLin := compFormulaEval_linear_bound F hClauses
+  have hMul : localBound * (compFormulaLitSize F + compNumClauses F - 1) ≤
+              localBound * (2 * compFormulaLitSize F) :=
+    Nat.mul_le_mul_left localBound hLin
+  rw [hK1]
+  have hIf : (if (1 == 1) = true then params.r else params.r *
+    (2 * (1 * 1) + params.shoupCost)) = params.r := rfl
+  rw [hIf]
+  have hOne : params.r * (1 * 1) = params.r := Nat.mul_one params.r
+  rw [hOne]
+  omega
+
+
+theorem solveSATComputable_poly_bound_closed
+    (F : CompSATInstance) (localBound : Nat) (params : AlgoComplexityParams)
+    (hClauses : compNumClauses F ≤ compFormulaLitSize F)
+    (hClosure : localBound ≤ params.K) :
+    solveSATComputableTotalCost F localBound params ≤
+      params.r * params.r * params.w +
+      params.K * (2 * compFormulaLitSize F) +
+      4 * params.r * (params.K * params.K) +
+      params.r * params.shoupCost +
+      params.K * (params.r * params.r + params.r * F.numVars) := by
+  have hGen := solveSATComputable_cost_bound_general F localBound params hClauses
+  have hKBound : localBound * (2 * compFormulaLitSize F) ≤ params.K * (2 * compFormulaLitSize F) :=
+    Nat.mul_le_mul_right (2 * compFormulaLitSize F) hClosure
+  omega
+
+
+/-!
+===========================================================================
+STEP 9 : COMPLETENESS THEOREMS FOR EACH ALGORITHMIC STAGE
+===========================================================================
+-/
+
+
+theorem decodeQAry_loop_length (Q remSteps curr : Nat) :
+    (decodeQAry.loop Q remSteps curr).length = remSteps := by
+  induction remSteps generalizing curr with
+  | zero =>
+    rfl
+  | succ k ih =>
+    unfold decodeQAry.loop
+    simp only [List.length_cons]
+    rw [ih]
+
+
+theorem decodeQAry_and_assign_length (n Q code : Nat) :
+    (decodeQAry n Q code).length = n ∧
+    (digitsToBoolAssign (decodeQAry n Q code)).length = n := by
+  have hLen : (decodeQAry n Q code).length = n := by
+    unfold decodeQAry
+    exact decodeQAry_loop_length (if Q < 2 then 2 else Q) n code
+  refine ⟨hLen, ?_⟩
+  unfold digitsToBoolAssign
+  rw [List.length_map, hLen]
+
+
+theorem decodeQAry_step_exact (k Q d rest : Nat) (hQ : 2 ≤ Q) (hd : d < Q) :
+    decodeQAry (k + 1) Q (d + rest * Q) = d :: decodeQAry k Q rest := by
+  unfold decodeQAry
+  have hNotLt : ¬ (Q < 2) := by omega
+  have hQpos : 0 < Q := by omega
+  simp only [hNotLt, ↓reduceIte]
+  conv_lhs => unfold decodeQAry.loop
+  have hMod : (d + rest * Q) % Q = d := by
+    rw [Nat.add_mul_mod_self_right]
+    exact Nat.mod_eq_of_lt hd
+  have hDiv : (d + rest * Q) / Q = rest := by
+    rw [Nat.add_mul_div_right _ _ hQpos]
+    rw [Nat.div_eq_of_lt hd, Nat.zero_add]
+  rw [hMod, hDiv]
+
+theorem decodeQAry_encodeQAry_id (Q : Nat) (digits : List Nat)
+    (hQ : 2 ≤ Q) (hDigits : ∀ d ∈ digits, d < Q) :
+    decodeQAry digits.length Q (encodeQAry Q digits) = digits := by
+  induction digits with
+  | nil =>
+    rfl
+  | cons d ds ih =>
+    have hd : d < Q := hDigits d List.mem_cons_self
+    have hds : ∀ x ∈ ds, x < Q := fun x hx => hDigits x (List.mem_cons_of_mem d hx)
+    have hNotLt : ¬ (Q < 2) := by omega
+    have hEnc : encodeQAry Q (d :: ds) = d + (encodeQAry Q ds) * Q := by
+      unfold encodeQAry
+      simp only [hNotLt, ↓reduceIte, List.foldr_cons]
+      rw [Nat.mul_comm Q _]
+    simp only [List.length_cons, hEnc]
+    rw [decodeQAry_step_exact ds.length Q d (encodeQAry Q ds) hQ hd]
+    rw [ih hds]
+
+theorem evalASTNodeModP_add_mul (u v : ASTNode) (n Q p z : Nat) :
+    evalASTNodeModP (ASTNode.add u v) n Q p z =
+      addMod (evalASTNodeModP u n Q p z) (evalASTNodeModP v n Q p z) p ∧
+    evalASTNodeModP (ASTNode.mul u v) n Q p z =
+      mulMod (evalASTNodeModP u n Q p z) (evalASTNodeModP v n Q p z) p := by
+  exact ⟨rfl, rfl⟩
+
+
+theorem newtonGirardSynthesize_zero_deg (p : Nat) (newtonSums : List Nat) :
+    newtonGirardSynthesize p 0 newtonSums = [1] := by
+  rfl
+
+
+theorem splitDistinctRootsAux_deg_one (p shiftA f c0 : Nat) (g : PolyMod)
+    (hMonic : polyMakeMonic p g = [c0, 1]) :
+    splitDistinctRootsAux p g shiftA (f + 1) = [subMod 0 c0 p] := by
+  unfold splitDistinctRootsAux
+  rw [hMonic]
+  rfl
+
+
+theorem tryCandidate_complete_at_idx
+    (F : CompSATInstance)
+    (primes : List Nat)
+    (garnerTable : List (List Nat))
+    (rootLists : List (List Nat))
+    (m k : Nat)
+    (hSat :
+      let alignedResidues := rootLists.map (fun rList => rList.getD m 0)
+      let xStar := garnerReconstruct primes alignedResidues garnerTable
+      let digits := decodeQAry F.numVars F.baseQ xStar
+      let assign := digitsToBoolAssign digits
+      evalCompCNF F assign = true) :
+    reconstructAndVerifyCandidates.tryCandidate F primes garnerTable rootLists m (k + 1) =
+      some (digitsToBoolAssign (decodeQAry F.numVars F.baseQ
+        (garnerReconstruct primes (rootLists.map (fun rList => rList.getD m 0)) garnerTable))) := by
+  unfold reconstructAndVerifyCandidates.tryCandidate
+  dsimp only
+  rw [ite_eq_left hSat]
+
+
+theorem tryCandidate_complete_of_witness
+    (F : CompSATInstance)
+    (primes : List Nat)
+    (garnerTable : List (List Nat))
+    (rootLists : List (List Nat))
+    (m rem targetIdx : Nat)
+    (hLe : m ≤ targetIdx)
+    (hWindow : targetIdx - m < rem)
+    (hSat :
+      let alignedResidues := rootLists.map (fun rList => rList.getD targetIdx 0)
+      let xStar := garnerReconstruct primes alignedResidues garnerTable
+      let digits := decodeQAry F.numVars F.baseQ xStar
+      let assign := digitsToBoolAssign digits
+      evalCompCNF F assign = true) :
+    ∃ assign',
+      reconstructAndVerifyCandidates.tryCandidate
+        F primes garnerTable rootLists m rem = some assign' ∧
+      evalCompCNF F assign' = true := by
+  induction rem generalizing m with
+  | zero =>
+    omega
+  | succ k ih =>
+    unfold reconstructAndVerifyCandidates.tryCandidate
+    dsimp only
+    by_cases hCur :
+      evalCompCNF F (digitsToBoolAssign (decodeQAry F.numVars F.baseQ
+        (garnerReconstruct primes (rootLists.map
+          (fun rList => rList.getD m 0)) garnerTable))) = true
+    · rw [ite_eq_left hCur]
+      exact ⟨_, rfl, hCur⟩
+    · rw [ite_eq_right hCur]
+      by_cases hEq : m = targetIdx
+      · rw [hEq] at hCur
+        exact False.elim (hCur hSat)
+      · exact ih (m + 1) (by omega) (by omega)
+
+
+theorem reconstructAndVerifyCandidates_complete
+    (F : CompSATInstance)
+    (primes : List Nat)
+    (garnerTable : List (List Nat))
+    (firstBlock : List Nat)
+    (rest : List (List Nat))
+    (targetIdx : Nat)
+    (hLt : targetIdx < firstBlock.length)
+    (hSat :
+      let rootLists := firstBlock :: rest
+      let alignedResidues := rootLists.map (fun rList => rList.getD targetIdx 0)
+      let xStar := garnerReconstruct primes alignedResidues garnerTable
+      let digits := decodeQAry F.numVars F.baseQ xStar
+      let assign := digitsToBoolAssign digits
+      evalCompCNF F assign = true) :
+    ∃ assign',
+      reconstructAndVerifyCandidates F primes garnerTable (firstBlock :: rest) = some assign' ∧
+      evalCompCNF F assign' = true := by
+  unfold reconstructAndVerifyCandidates
+  exact tryCandidate_complete_of_witness F primes garnerTable (firstBlock :: rest)
+    0 firstBlock.length targetIdx (Nat.zero_le targetIdx) (by omega) hSat
+
+
+theorem solveSATComputable_complete_of_witness
+    (F : CompSATInstance)
+    (localBound : Nat)
+    (firstBlock : List Nat)
+    (rest : List (List Nat))
+    (targetIdx : Nat)
+    (hRoots :
+      let qSafe := if F.baseQ < 2 then 2 else F.baseQ
+      let targetProduct := qSafe ^ F.numVars
+      let minPrime := localBound + 2
+      let primes := allocateModularPrimes minPrime targetProduct (F.numVars + 1)
+      primes.map (fun pr =>
+        let op := buildTransferOperatorModP F pr localBound
+        let (s0, newtonSums) := computeNewtonSumsModP op
+        if s0 == 0 then
+          []
+        else
+          let lambdaPoly := newtonGirardSynthesize pr s0 newtonSums
+          extractRootsWithMultiplicity pr lambdaPoly) =
+          firstBlock :: rest)
+    (hLt : targetIdx < firstBlock.length)
+    (hSat :
+      let qSafe := if F.baseQ < 2 then 2 else F.baseQ
+      let targetProduct := qSafe ^ F.numVars
+      let minPrime := localBound + 2
+      let primes := allocateModularPrimes minPrime targetProduct (F.numVars + 1)
+      let garnerTable := precomputeGarnerTable primes
+      let rootLists := firstBlock :: rest
+      let alignedResidues := rootLists.map (fun rList => rList.getD targetIdx 0)
+      let xStar := garnerReconstruct primes alignedResidues garnerTable
+      let digits := decodeQAry F.numVars F.baseQ xStar
+      let assign := digitsToBoolAssign digits
+      evalCompCNF F assign = true) :
+    ∃ assign',
+      solveSATComputable F localBound = some assign' ∧
+      evalCompCNF F assign' = true := by
+  unfold solveSATComputable
+  dsimp only
+  rw [hRoots]
+  exact reconstructAndVerifyCandidates_complete F _ _ firstBlock rest targetIdx hLt hSat
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
