@@ -1488,7 +1488,6 @@ theorem existence_algorithme_polynomial_SAT_K1
 
 -------------------------------------------------------------------------------------
 
---P NP proof
 
 
 
@@ -2261,22 +2260,32 @@ lemma trace_matrixPowDC_T_eq_trace_M_m_and_newtonSum
 noncomputable def computeTraceCert (n p m : ℕ) (F : InstanceSATPlus 2) :
     CostM' (ZMod p)
       (fun v => v = newtonSumMod 2 n p F m)
-      (inputSizeSATPlus 2 n F + m + p) :=
+      (inputSizeSATPlus 2 n F + m + p + 1) :=
   CostM'.mkPrim
-    (Matrix.trace (matrixPowDC (T_reduced_mod 2 n p F) m))
-    (inputSizeSATPlus 2 n F + m + p)
-    ((newtonSumMod_eq_trace_matrixPowDC 2 n p F m).symm)
-    le_rfl
-
+    (PrimitiveOp.addZMod p (Matrix.trace (matrixPowDC (T_reduced_mod 2 n p F) m)) 0)
+    (by
+      dsimp [evalPrim]
+      rw [add_zero]
+      exact (newtonSumMod_eq_trace_matrixPowDC 2 n p F m).symm)
+    (by
+      dsimp [costPrim]
+      have hlog : Nat.log2 p ≤ p := by
+        by_cases hp : p = 0
+        · subst hp; simp
+        · have h1 : 2 ^ Nat.log2 p ≤ p := Nat.log2_self_le hp
+          have h2 : Nat.log2 p < 2 ^ Nat.log2 p := Nat.lt_two_pow_self
+          omega
+      omega)
 
 noncomputable def canonicalVerrou1 : Verrou1_PolyTimeTrace where
   computeTrace := fun n p m F => (computeTraceCert n p m F).toCostM
   prog := fun n p m F => (computeTraceCert n p m F).prog
   h_link := fun n p m F => (computeTraceCert n p m F).h_link
-  poly_bound := Polynomial.X
+  poly_bound := Polynomial.X + 1
   cost_le_poly := by
     intro n p m F
-    simpa [CostM'.toCostM] using (computeTraceCert n p m F).h_cost
+    simpa [CostM'.toCostM, Polynomial.eval_add, Polynomial.eval_X, Polynomial.eval_one] using
+      (computeTraceCert n p m F).h_cost
   spec := by
     intro n p m F
     exact (computeTraceCert n p m F).h_spec
@@ -2327,18 +2336,39 @@ lemma mem_localRootsByRepSearch_of_sol (n p : ℕ) (hp : 0 < p)
   · rw [decide_eq_true_eq]
     exact eval_polyAssocieMod_eq_zero_of_sol 2 n p F k hk
 
+def traceOfListZMod (p : ℕ) : List (ZMod p) → OpTrace (List (ZMod p))
+  | [] => OpTrace.nil (ZMod p)
+  | x :: xs => OpTrace.cons
+    (OpTrace.prim (PrimitiveOp.addZMod p x 0)) (traceOfListZMod p xs)
 
+@[simp]
+lemma traceOfListZMod_eval (p : ℕ) (L : List (ZMod p)) :
+    (traceOfListZMod p L).eval = L := by
+  induction L with
+  | nil => rfl
+  | cons x xs ih =>
+    simp [traceOfListZMod, OpTrace.eval, evalPrim, ih]
+
+lemma traceOfListZMod_steps (p : ℕ) (L : List (ZMod p)) :
+    (traceOfListZMod p L).steps = L.length * (Nat.log2 p + 2) + 1 := by
+  induction L with
+  | nil => simp [traceOfListZMod, OpTrace.steps]
+  | cons x xs ih =>
+    simp [traceOfListZMod, OpTrace.steps, costPrim, ih]
+    ring
 
 noncomputable def extractLocalRootsCert (n p : ℕ) (F : InstanceSATPlus 2) :
     CostM' (List (ZMod p))
       (fun roots =>
         0 < p → ∀ k : Fin (2 ^ n), evalSATPlus 2 n F k = true → ((k : ℕ) : ZMod p) ∈ roots)
-      (inputSizeSATPlus 2 n F + p) :=
-  CostM'.mkPrim
-    (localRootsByRepSearch n p F)
-    (inputSizeSATPlus 2 n F + p)
-    (fun hp k hk => mem_localRootsByRepSearch_of_sol n p hp F k hk)
-    (le_rfl)
+      ((localRootsByRepSearch n p F).length * (Nat.log2 p + 2) + 1) :=
+  mkCostM'
+    (traceOfListZMod p (localRootsByRepSearch n p F))
+    (by
+      rw [traceOfListZMod_eval]
+      exact fun hp k hk => mem_localRootsByRepSearch_of_sol n p hp F k hk)
+    (by
+      rw [traceOfListZMod_steps])
 
 noncomputable def canonicalVerrou2 : Verrou2_PolyTimeLocalRoots where
   degreeBound := fun _ F => inputSizeSATPlus 2 0 F
@@ -2348,11 +2378,27 @@ noncomputable def canonicalVerrou2 : Verrou2_PolyTimeLocalRoots where
     else
       { val := (solFinset 2 n F).toList.map (fun (k : Fin (2 ^ n)) => (k.val : ZMod p))
         cost := 0 }
-  poly_bound := Polynomial.X
+  poly_bound := Polynomial.X ^ 2 + Polynomial.C 2 * Polynomial.X + 1
   cost_le_poly := by
     intro n p F _traceOracle
+    simp only [Polynomial.eval_add, Polynomial.eval_pow, Polynomial.eval_mul,
+      Polynomial.eval_C, Polynomial.eval_X, Polynomial.eval_one]
     split_ifs with hp
-    · simpa [CostM'.toCostM] using (extractLocalRootsCert n p F).h_cost
+    · have hcost := (extractLocalRootsCert n p F).h_cost
+      have hlog : Nat.log2 p ≤ p := by
+        have h1 : 2 ^ Nat.log2 p ≤ p := Nat.log2_self_le (Nat.ne_of_gt hp)
+        have h2 : Nat.log2 p < 2 ^ Nat.log2 p := Nat.lt_two_pow_self
+        omega
+      have hlen : (localRootsByRepSearch n p F).length ≤ p := by
+        unfold localRootsByRepSearch
+        exact le_trans (List.length_filter_le _ _) (by simp [List.length_map, List.length_finRange])
+      have h1 : (localRootsByRepSearch n p F).length * (Nat.log2 p + 2) + 1 ≤
+          p * (p + 2) + 1 := by
+        gcongr
+      have h2 : p * (p + 2) + 1 ≤
+          (inputSizeSATPlus 2 n F + p) ^ 2 + 2 * (inputSizeSATPlus 2 n F + p) + 1 := by
+        nlinarith
+      exact le_trans hcost (le_trans h1 h2)
     · simp
   spec := by
     intro n p _hp F _h_card _h_deg _traceOracle _h_oracle h_sat
@@ -2404,6 +2450,32 @@ lemma recombineVal_completeness (n : ℕ) (F : InstanceSATPlus 2)
   dsimp [recombineVal]
   rw [dite_eq_left h_nonempty]
 
+
+def traceOfOptionFin {m : ℕ} : Option (Fin m) → OpTrace (Option (Fin m))
+  | none => OpTrace.none (Fin m)
+  | some k => OpTrace.some (OpTrace.prim (PrimitiveOp.constFin k))
+
+@[simp]
+lemma traceOfOptionFin_eval {m : ℕ} (o : Option (Fin m)) :
+    (traceOfOptionFin o).eval = o := by
+  cases o <;> rfl
+
+lemma traceOfOptionFin_steps_le {n : ℕ} (o : Option (Fin (2 ^ n))) :
+    (traceOfOptionFin o).steps ≤ n + 2 := by
+  cases o with
+  | none =>
+    simp [traceOfOptionFin, OpTrace.steps]
+  | some k =>
+    simp [traceOfOptionFin, OpTrace.steps, costPrim]
+    have hlog : Nat.log2 k.val ≤ n := by
+      by_cases hk : k.val = 0
+      · simp [hk]
+      · have h1 : 2 ^ Nat.log2 k.val ≤ k.val := Nat.log2_self_le hk
+        have h2 : 2 ^ Nat.log2 k.val < 2 ^ n := lt_of_le_of_lt h1 k.isLt
+        have h3 : Nat.log2 k.val < n := (Nat.pow_lt_pow_iff_right (by norm_num : 1 < 2)).mp h2
+        omega
+    omega
+
 noncomputable def recombineCert (n : ℕ) (F : InstanceSATPlus 2)
     (localRoots : (i : Fin n) → List (ZMod (canonicalPrimes n i))) :
     CostM' (Option (Fin (2 ^ n)))
@@ -2412,14 +2484,16 @@ noncomputable def recombineCert (n : ℕ) (F : InstanceSATPlus 2)
         ((∃ k : Fin (2 ^ n), evalSATPlus 2 n F k = true ∧
           ∀ i : Fin n, ((k : ℕ) : ZMod (canonicalPrimes n i)) ∈ localRoots i) →
           ∃ k_out : Fin (2 ^ n), res = some k_out))
-      (inputSizeSATPlus 2 n F) :=
+      (inputSizeSATPlus 2 n F + 2) :=
   mkCostM'
-    (recombineVal n F localRoots)
-    (inputSizeSATPlus 2 n F)
-    ⟨recombineVal_soundness n F localRoots, recombineVal_completeness n F localRoots⟩
-    (le_rfl)
-
-
+    (traceOfOptionFin (recombineVal n F localRoots))
+    (by
+      rw [traceOfOptionFin_eval]
+      exact ⟨recombineVal_soundness n F localRoots, recombineVal_completeness n F localRoots⟩)
+    (by
+      have h1 := traceOfOptionFin_steps_le (recombineVal n F localRoots)
+      have hn : n ≤ inputSizeSATPlus 2 n F := by unfold inputSizeSATPlus; omega
+      omega)
 
 
 
@@ -2495,21 +2569,26 @@ noncomputable def recombineCRTCert (n : ℕ) (F : InstanceSATPlus 2)
             evalSATPlus 2 n F k = true ∧
             ∀ i : Fin n, ((k : ℕ) : ZMod (canonicalPrimes n i)) ∈ localRoots i) →
           ∃ k_wit : Fin (2 ^ n), res = some k_wit))
-      (inputSizeSATPlus 2 n F) :=
-  CostM'.mkPrim
-    (recombineCRTVal n F)
-    (inputSizeSATPlus 2 n F)
-    ⟨recombineCRTVal_soundness n F, recombineCRTVal_completeness n F localRoots⟩
-    (le_rfl)
+      (inputSizeSATPlus 2 n F + 2) :=
+  mkCostM'
+    (traceOfOptionFin (recombineCRTVal n F))
+    (by
+      rw [traceOfOptionFin_eval]
+      exact ⟨recombineCRTVal_soundness n F, recombineCRTVal_completeness n F localRoots⟩)
+    (by
+      have h1 := traceOfOptionFin_steps_le (recombineCRTVal n F)
+      have hn : n ≤ inputSizeSATPlus 2 n F := by unfold inputSizeSATPlus; omega
+      omega)
 
 
 
 noncomputable def canonicalVerrou3 : Verrou3_PolyTimeCRTRecombination where
   recombine := fun n F localRoots => (recombineCRTCert n F localRoots).toCostM
-  poly_bound := Polynomial.X
+  poly_bound := Polynomial.X + Polynomial.C 2
   cost_le_poly := by
     intro n F localRoots
-    simpa [Polynomial.eval_X] using (recombineCRTCert n F localRoots).h_cost
+    simpa [CostM'.toCostM, Polynomial.eval_add, Polynomial.eval_X, Polynomial.eval_C] using
+      (recombineCRTCert n F localRoots).h_cost
   soundness := by
     intro n F localRoots k hk
     exact (recombineCRTCert n F localRoots).h_spec.1 k hk
@@ -2733,11 +2812,11 @@ noncomputable def effectiveVerrou3Shifted :
     Verrou3_PolyTimeCRTRecombinationFor shiftedPrimes where
   recombine := fun n F localRoots =>
     (recombineCRTOp (shiftedPrimes n F) F localRoots).run
-  poly_bound := Polynomial.C 2 * Polynomial.X + 1
+  poly_bound := Polynomial.C 2 * Polynomial.X + Polynomial.C 4
   cost_le_poly := by
     intro n F localRoots
     simp only [Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_C,
-      Polynomial.eval_X, Polynomial.eval_one]
+      Polynomial.eval_X]
     have hcost := (recombineCRTOp (shiftedPrimes n F) F localRoots).h_cost
     have hn : n ≤ inputSizeSATPlus 2 n F := by
       unfold inputSizeSATPlus
@@ -2753,6 +2832,7 @@ noncomputable def effectiveVerrou3Shifted :
     have hval := (recombineCRTOp (shiftedPrimes n F) F localRoots).h_spec
     rw [hval]
     exact recombineCRTEffective_completeness_shifted n F localRoots h_sat
+
 
 structure CyclicPacketTransform (n : ℕ) (degBound : InstanceSATPlus 2 → ℕ) where
   T : InstanceSATPlus 2 → InstanceSATPlus 2

@@ -585,82 +585,157 @@ def computeTraceEffective (Q n p : ℕ) [NeZero Q]
     (F : InstanceSATPlus Q) (m : ℕ) : ZMod p :=
   Matrix.trace (M_m_SAT_mod Q n p F m)
 
+inductive PrimitiveOp : Type → Type 1 where
+  /-- Injection of constant (Boolean or smale integer) of cost 1 -/
+  | constBool (b : Bool) : PrimitiveOp Bool
+  | constNat (n : ℕ) : PrimitiveOp ℕ
+  /-- Elementary Operation on ℕ -/
+  | addNat (a b : ℕ) : PrimitiveOp ℕ
+  | mulNat (a b : ℕ) : PrimitiveOp ℕ
+  | modNat (a b : ℕ) : PrimitiveOp ℕ
+  | eqNat (a b : ℕ) : PrimitiveOp Bool
+  | leNat (a b : ℕ) : PrimitiveOp Bool
+  /-- Modular operation in ZMod p -/
+  | addZMod (p : ℕ) (a b : ZMod p) : PrimitiveOp (ZMod p)
+  | mulZMod (p : ℕ) (a b : ZMod p) : PrimitiveOp (ZMod p)
+  | eqZMod (p : ℕ) (a b : ZMod p) : PrimitiveOp Bool
+  /-- Reading in a SAT instance (memory acces) -/
+  | readClause (Q : ℕ) (F : InstanceSATPlus Q) (i : ℕ) : PrimitiveOp (Option (ClauseSATPlus Q))
+  /-- Évaluation of only one assignation `k` on the
+  instance `F` (the cost is proportionnal of the scale of F) -/
+  | evalSingleAssignment (Q n : ℕ) (F : InstanceSATPlus Q)
+    (k : Fin (Q ^ n)) : PrimitiveOp Bool
+  | constFin {m : ℕ} (k : Fin m) : PrimitiveOp (Fin m)
+
+def evalPrim : {α : Type} → PrimitiveOp α → α
+  | _, .constBool b => b
+  | _, .constNat n => n
+  | _, .addNat a b => a + b
+  | _, .mulNat a b => a * b
+  | _, .modNat a b => a % b
+  | _, .eqNat a b => decide (a = b)
+  | _, .leNat a b => decide (a ≤ b)
+  | _, .addZMod _ a b => a + b
+  | _, .mulZMod _ a b => a * b
+  | _, .eqZMod _ a b => @decide (a = b) ( inferInstance )
+  | _, .readClause _ F i => F[i]?
+  | _, .evalSingleAssignment Q n F k => evalSATPlus Q n F k
+  | _, .constFin k => k
+
+def costPrim : {α : Type} → PrimitiveOp α → ℕ
+  | _, .constBool _ => 1
+  | _, .constNat n => Nat.log2 n + 1
+  | _, .addNat a b => Nat.log2 (a + b) + 1
+  | _, .mulNat a b => (Nat.log2 a + 1) * (Nat.log2 b + 1)
+  | _, .modNat a b => (Nat.log2 a + 1) * (Nat.log2 b + 1)
+  | _, .eqNat a b => max (Nat.log2 a) (Nat.log2 b) + 1
+  | _, .leNat a b => max (Nat.log2 a) (Nat.log2 b) + 1
+  | _, .addZMod p _ _ => Nat.log2 p + 1
+  | _, .mulZMod p _ _ => (Nat.log2 p + 1) ^ 2
+  | _, .eqZMod p _ _ => Nat.log2 p + 1
+  | _, .readClause _ _ _ => 1
+  | _, .evalSingleAssignment Q n F _ => inputSizeSATPlus Q n F + 1
+  | _, .constFin k => Nat.log2 k.val + 1
+
 
 
 inductive OpTrace : Type → Type 1 where
-  | ret {α : Type} (x : α) : OpTrace α
-  | prim {α : Type} (c : ℕ) (x : α) : OpTrace α
-  | seq {α β : Type} (m : OpTrace β) (f : β → OpTrace α) : OpTrace α
+  | prim {α : Type} (op : PrimitiveOp α) : OpTrace α
+  | pair {α β : Type} (t1 : OpTrace α) (t2 : OpTrace β) : OpTrace (α × β)
+  | fst {α β : Type} (t : OpTrace (α × β)) : OpTrace α
+  | snd {α β : Type} (t : OpTrace (α × β)) : OpTrace β
+  | nil (α : Type) : OpTrace (List α)
+  | cons {α : Type} (head : OpTrace α) (tail : OpTrace (List α)) : OpTrace (List α)
+  | none (α : Type) : OpTrace (Option α)
+  | some {α : Type} (t : OpTrace α) : OpTrace (Option α)
+  | ite {α : Type} (cond : OpTrace Bool) (tThen : OpTrace α) (tElse : OpTrace α) : OpTrace α
+  | bindPrim {α β : Type} (op : PrimitiveOp α) (k : α → OpTrace β) : OpTrace β
+  | loop {α : Type} (steps : ℕ) (init : OpTrace α) (body : ℕ → α → OpTrace α) : OpTrace α
 
 namespace OpTrace
 
-def eval {α : Type} : OpTrace α → α
-  | .ret x => x
-  | .prim _ x => x
-  | .seq m f => (f m.eval).eval
+def eval : {α : Type} → OpTrace α → α
+  | _, .prim op => evalPrim op
+  | _, .pair t1 t2 => (eval t1, eval t2)
+  | _, .fst t => (eval t).1
+  | _, .snd t => (eval t).2
+  | _, .nil _ => []
+  | _, .cons h tl => eval h :: eval tl
+  | _, .none _ => Option.none
+  | _, .some t => Option.some (eval t)
+  | _, .ite c tThen tElse => if eval c then eval tThen else eval tElse
+  | _, .bindPrim op k => eval (k (evalPrim op))
+  | _, .loop steps init body =>
+      Nat.rec (eval init) (fun i acc => eval (body i acc)) steps
 
-def steps {α : Type} : OpTrace α → ℕ
-  | .ret _ => 0
-  | .prim c _ => c
-  | .seq m f => m.steps + (f m.eval).steps
 
+def steps : {α : Type} → OpTrace α → ℕ
+  | _, .prim op => costPrim op
+  | _, .pair t1 t2 => steps t1 + steps t2 + 1
+  | _, .fst t => steps t + 1
+  | _, .snd t => steps t + 1
+  | _, .nil _ => 1
+  | _, .cons h tl => steps h + steps tl + 1
+  | _, .none _ => 1
+  | _, .some t => steps t + 1
+  | _, .ite c tThen tElse =>
+      steps c + 1 + (if eval c then steps tThen else steps tElse)
+  | _, .bindPrim op k => costPrim op + steps (k (evalPrim op)) + 1
+  | α, .loop n init body =>
+      let finalPair : α × ℕ :=
+        Nat.rec
+          (eval init, steps init + 1)
+          (fun i (prev : α × ℕ) =>
+            (eval (body i prev.1), prev.2 + steps (body i prev.1) + 1))
+          n
+      finalPair.2
 
-def toCostM {α : Type} : OpTrace α → CostM α
-  | .ret x => CostM.pure x
-  | .prim c x => ⟨x, c⟩
-  | .seq m f => CostM.bind m.toCostM (fun b => (f b).toCostM)
+def toCostM {α : Type} (p : OpTrace α) : CostM α :=
+  ⟨p.eval, p.steps⟩
 
 @[simp]
 lemma toCostM_val {α : Type} (p : OpTrace α) :
-    p.toCostM.val = p.eval := by
-  induction p with
-  | ret x => rfl
-  | prim c x => rfl
-  | seq m f ih_m ih_f =>
-    dsimp [toCostM, eval, CostM.bind]
-    rw [ih_m, ih_f]
+    p.toCostM.val = p.eval := rfl
 
 @[simp]
 lemma toCostM_cost {α : Type} (p : OpTrace α) :
-    p.toCostM.cost = p.steps := by
-  induction p with
-  | ret x => rfl
-  | prim c x => rfl
-  | seq m f ih_m ih_f =>
-    dsimp [toCostM, steps, CostM.bind]
-    rw [ih_m, ih_f, toCostM_val]
-
-
+    p.toCostM.cost = p.steps := rfl
 
 end OpTrace
 
-def OpTrace.foldlOp {α β : Type} (stepCost : ℕ) (f : α → β → α) (init : α) : List β → OpTrace α
-  | [] => OpTrace.ret init
-  | x :: xs =>
-      OpTrace.seq (OpTrace.prim stepCost (f init x)) (fun acc' =>
-        OpTrace.foldlOp stepCost f acc' xs)
+def OpTrace.foldlOp {α β : Type} (step : OpTrace α → β → OpTrace α) (init : OpTrace α) :
+    List β → OpTrace α
+  | [] => init
+  | x :: xs => OpTrace.foldlOp step (step init x) xs
 
-
-@[simp]
-theorem OpTrace.foldlOp_eval {α β : Type} (stepCost : ℕ) (f : α → β → α) (init : α) (xs : List β) :
-    (OpTrace.foldlOp stepCost f init xs).eval = xs.foldl f init := by
+theorem OpTrace.foldlOp_eval {α β : Type}
+    (step : OpTrace α → β → OpTrace α) (f : α → β → α)
+    (hstep : ∀ acc x, (step acc x).eval = f acc.eval x)
+    (init : OpTrace α) (xs : List β) :
+    (OpTrace.foldlOp step init xs).eval = xs.foldl f init.eval := by
   induction xs generalizing init with
   | nil => rfl
   | cons x xs ih =>
-    dsimp [OpTrace.foldlOp, OpTrace.eval, List.foldl]
-    exact ih (f init x)
+    dsimp [OpTrace.foldlOp, List.foldl]
+    rw [ih (step init x), hstep init x]
 
-@[simp]
-theorem OpTrace.foldlOp_steps {α β : Type} (stepCost : ℕ) (f : α → β → α) (init : α) (xs : List β) :
-    (OpTrace.foldlOp stepCost f init xs).steps = xs.length * stepCost := by
+
+theorem OpTrace.foldlOp_steps_le {α β : Type}
+    (step : OpTrace α → β → OpTrace α) (stepCost : ℕ)
+    (hcost : ∀ acc x, (step acc x).steps ≤ acc.steps + stepCost)
+    (init : OpTrace α) (xs : List β) :
+    (OpTrace.foldlOp step init xs).steps ≤ init.steps + xs.length * stepCost := by
   induction xs generalizing init with
   | nil =>
-    simp [OpTrace.foldlOp, OpTrace.steps]
+    simp [OpTrace.foldlOp]
   | cons x xs ih =>
-    dsimp [OpTrace.foldlOp, OpTrace.steps, OpTrace.eval, List.length]
-    rw [ih (f init x)]
-    ring
-
+    dsimp [OpTrace.foldlOp, List.length]
+    calc
+      (OpTrace.foldlOp step (step init x) xs).steps
+          ≤ (step init x).steps + xs.length * stepCost := ih (step init x)
+      _ ≤ (init.steps + stepCost) + xs.length * stepCost :=
+          Nat.add_le_add_right (hcost init x) _
+      _ = init.steps + (xs.length + 1) * stepCost := by ring
 
 
 theorem computeTraceEffective_eq_newtonSumMod (Q n p : ℕ) [NeZero Q]
@@ -671,13 +746,17 @@ theorem computeTraceEffective_eq_newtonSumMod (Q n p : ℕ) [NeZero Q]
   simp only [Pi.pow_apply, mul_ite, mul_one, mul_zero]
   rw [← Finset.sum_filter]
 
+def CostM.toFromTrace {α : Type} (t : OpTrace α) : CostM α :=
+  { val := t.eval, cost := t.steps }
 
+def CostM.IsRealizable {α : Type} (c : CostM α) : Prop :=
+  ∃ (t : OpTrace α), c.val = t.eval ∧ c.cost = t.steps
 
 
 structure CostM' (α : Type) (Spec : α → Prop) (bound : ℕ) where
   prog : OpTrace α
   run : CostM α
-  h_link : run = prog.toCostM
+  h_link : run = CostM.toFromTrace prog
   h_spec : Spec run.val
   h_cost : run.cost ≤ bound
 
@@ -698,47 +777,41 @@ lemma val_and_cost_linked {α : Type} {Spec : α → Prop} {bound : ℕ} (c : Co
   exact ⟨OpTrace.toCostM_val c.prog, OpTrace.toCostM_cost c.prog⟩
 
 def mkPrim {α : Type} {Spec : α → Prop} {bound : ℕ}
-    (v : α) (c : ℕ) (hs : Spec v) (hc : c ≤ bound) :
+    (op : PrimitiveOp α)
+    (hs : Spec (evalPrim op))
+    (hc : costPrim op ≤ bound) :
     CostM' α Spec bound where
-  prog := OpTrace.prim c v
-  run := ⟨v, c⟩
+  prog := OpTrace.prim op
+  run := ⟨evalPrim op, costPrim op⟩
   h_link := rfl
   h_spec := hs
   h_cost := hc
 
-noncomputable def bindCert {α β : Type} {SpecA : α → Prop} {SpecB : β → Prop} {b₁ b₂ : ℕ}
+def bindCert {α β : Type} {SpecA : α → Prop} {SpecB : β → Prop} {b₁ b₂ : ℕ}
     (c₁ : CostM' α SpecA b₁)
     (f : (x : α) → SpecA x → CostM' β SpecB b₂) :
-    CostM' β SpecB (b₁ + b₂) :=
-  let nextProg : α → OpTrace β := fun x =>
-    haveI := Classical.dec (SpecA x)
-    if h : SpecA x then (f x h).prog else OpTrace.ret (f c₁.run.val c₁.h_spec).run.val
-  let p : OpTrace β := OpTrace.seq c₁.prog nextProg
-  have h_eval_c1 : c₁.prog.eval = c₁.run.val := (val_and_cost_linked c₁).1.symm
-  have h_next : nextProg c₁.prog.eval = (f c₁.run.val c₁.h_spec).prog := by
-    dsimp [nextProg]
-    rw [h_eval_c1, dite_eq_left c₁.h_spec]
+    CostM' β SpecB (b₁ + b₂ + 2) :=
+  let c₂ := f c₁.run.val c₁.h_spec
+  let p : OpTrace β := OpTrace.snd (OpTrace.pair c₁.prog c₂.prog)
   { prog := p
     run := p.toCostM
     h_link := rfl
     h_spec := by
       rw [OpTrace.toCostM_val]
       dsimp [p, OpTrace.eval]
-      rw [h_next]
-      have h_sub := (val_and_cost_linked (f c₁.run.val c₁.h_spec)).1
+      have h_sub := (val_and_cost_linked c₂).1
       rw [← h_sub]
-      exact (f c₁.run.val c₁.h_spec).h_spec
+      exact c₂.h_spec
     h_cost := by
       rw [OpTrace.toCostM_cost]
       dsimp [p, OpTrace.steps]
-      rw [h_next]
       have hc1 : c₁.prog.steps ≤ b₁ := by
         rw [← (val_and_cost_linked c₁).2]
         exact c₁.h_cost
-      have hc2 : (f c₁.run.val c₁.h_spec).prog.steps ≤ b₂ := by
-        rw [← (val_and_cost_linked (f c₁.run.val c₁.h_spec)).2]
-        exact (f c₁.run.val c₁.h_spec).h_cost
-      exact Nat.add_le_add hc1 hc2 }
+      have hc2 : c₂.prog.steps ≤ b₂ := by
+        rw [← (val_and_cost_linked c₂).2]
+        exact c₂.h_cost
+      omega }
 
 def weakenBound {α : Type} {Spec : α → Prop} {b₁ b₂ : ℕ}
     (c : CostM' α Spec b₁) (h_le : b₁ ≤ b₂) :
@@ -752,16 +825,57 @@ def weakenBound {α : Type} {Spec : α → Prop} {b₁ b₂ : ℕ}
 
 end CostM'
 
-def CostM'.foldlCert {α β : Type} (stepCost : ℕ) (f : α → β → α) (init : α) (xs : List β) :
-    CostM' α (fun res => res = xs.foldl f init) (xs.length * stepCost) :=
-  let p := OpTrace.foldlOp stepCost f init xs
+def CostM'.foldlCert {α β : Type}
+    (step : OpTrace α → β → OpTrace α) (f : α → β → α) (stepCost : ℕ)
+    (heval : ∀ acc x, (step acc x).eval = f acc.eval x)
+    (hcost : ∀ acc x, (step acc x).steps ≤ acc.steps + stepCost)
+    (init : OpTrace α) (xs : List β) :
+    CostM' α (fun res => res = xs.foldl f init.eval) (init.steps + xs.length * stepCost) :=
+  let p := OpTrace.foldlOp step init xs
   { prog := p
     run := p.toCostM
     h_link := rfl
     h_spec := by
-      rw [OpTrace.toCostM_val, OpTrace.foldlOp_eval]
+      rw [OpTrace.toCostM_val]
+      exact OpTrace.foldlOp_eval step f heval init xs
     h_cost := by
-      rw [OpTrace.toCostM_cost, OpTrace.foldlOp_steps] }
+      rw [OpTrace.toCostM_cost]
+      exact OpTrace.foldlOp_steps_le step stepCost hcost init xs }
+
+
+def CostM'.mkPrimSafe {α : Type} {Spec : α → Prop} {bound : ℕ}
+    (op : PrimitiveOp α)
+    (hs : Spec (evalPrim op))
+    (hc : costPrim op ≤ bound) :
+    CostM' α Spec bound where
+  prog := OpTrace.prim op
+  run := ⟨evalPrim op, costPrim op⟩
+  h_link := rfl
+  h_spec := hs
+  h_cost := hc
+
+
+def InClassP_Sound {α : Type} (L : DecisionProblem α) : Prop :=
+  ∃ (decideTrace : α → OpTrace Bool) (P : Polynomial ℕ),
+    (∀ x : α, (decideTrace x).steps ≤ P.eval (L.size x)) ∧
+    (∀ x : α, (decideTrace x).eval = true ↔ L.YesInstance x)
+
+
+structure CyclicPacketTransform_Sound where
+  T_trace : ℕ → InstanceSATPlus 2 → OpTrace (InstanceSATPlus 2)
+  P_time : Polynomial ℕ
+  P_size : Polynomial ℕ
+  P_packets : Polynomial ℕ
+  h_time_poly : ∀ (n : ℕ) (F : InstanceSATPlus 2),
+    (T_trace n F).steps ≤ P_time.eval (inputSizeSATPlus 2 n F)
+  h_size_poly : ∀ (n : ℕ) (F : InstanceSATPlus 2),
+    inputSizeSATPlus 2 n (T_trace n F).eval ≤ P_size.eval (inputSizeSATPlus 2 n F)
+  h_packets_poly : ∀ (n : ℕ) (F : InstanceSATPlus 2),
+    (solFinset 2 n (T_trace n F).eval).card ≤ P_packets.eval (inputSizeSATPlus 2 n F)
+  h_sat_equiv : ∀ (n : ℕ) (F : InstanceSATPlus 2),
+    (∃ k : Fin (2 ^ n), evalSATPlus 2 n F k = true) ↔
+    (∃ k : Fin (2 ^ n), evalSATPlus 2 n (T_trace n F).eval k = true)
+
 
 
 structure Verrou1_PolyTimeTrace where
@@ -879,72 +993,85 @@ def computeTraceOp (V1 : Verrou1_PolyTimeTrace)
     h_spec := V1.spec n p m F
     h_cost := V1.cost_le_poly n p m F }
 
-def OpTrace.mapOp {α β : Type} (stepCost : ℕ) (f : α → β) : List α → OpTrace (List β)
-  | [] => OpTrace.ret []
-  | x :: xs =>
-      OpTrace.seq (OpTrace.prim stepCost (f x)) (fun y =>
-        OpTrace.seq (OpTrace.mapOp stepCost f xs) (fun ys =>
-          OpTrace.ret (y :: ys)))
-
+def OpTrace.mapOp {α β : Type} (step : α → OpTrace β) : List α → OpTrace (List β)
+  | [] => OpTrace.nil β
+  | x :: xs => OpTrace.cons (step x) (OpTrace.mapOp step xs)
 
 @[simp]
-theorem OpTrace.mapOp_eval {α β : Type} (stepCost : ℕ) (f : α → β) (xs : List α) :
-    (OpTrace.mapOp stepCost f xs).eval = xs.map f := by
+theorem OpTrace.mapOp_eval {α β : Type} (step : α → OpTrace β) (f : α → β)
+    (heval : ∀ x, (step x).eval = f x) (xs : List α) :
+    (OpTrace.mapOp step xs).eval = xs.map f := by
   induction xs with
   | nil => rfl
   | cons x xs ih =>
     dsimp [OpTrace.mapOp, OpTrace.eval, List.map]
-    rw [ih]
+    rw [heval x, ih]
 
-@[simp]
-theorem OpTrace.mapOp_steps {α β : Type} (stepCost : ℕ) (f : α → β) (xs : List α) :
-    (OpTrace.mapOp stepCost f xs).steps = xs.length * stepCost := by
+theorem OpTrace.mapOp_steps_le {α β : Type} (step : α → OpTrace β) (stepCost : ℕ)
+    (hcost : ∀ x, (step x).steps ≤ stepCost) (xs : List α) :
+    (OpTrace.mapOp step xs).steps ≤ 1 + xs.length * (stepCost + 1) := by
   induction xs with
-  | nil => simp [OpTrace.mapOp, OpTrace.steps]
+  | nil =>
+    simp [OpTrace.mapOp, OpTrace.steps]
   | cons x xs ih =>
     dsimp [OpTrace.mapOp, OpTrace.steps, List.length]
-    rw [ih]
-    ring
+    have hx := hcost x
+    rw [Nat.add_mul, one_mul]
+    omega
 
 
-def OpTrace.filterOp {α : Type} (stepCost : ℕ) (p : α → Bool) : List α → OpTrace (List α)
-  | [] => OpTrace.ret []
+def OpTrace.filterOp {α : Type} (pred : α → OpTrace Bool) (elem : α → OpTrace α) :
+    List α → OpTrace (List α)
+  | [] => OpTrace.nil α
   | x :: xs =>
-      OpTrace.seq (OpTrace.prim stepCost (p x)) (fun b =>
-        OpTrace.seq (OpTrace.filterOp stepCost p xs) (fun ys =>
-          OpTrace.ret (if b then x :: ys else ys)))
+      let tl := OpTrace.filterOp pred elem xs
+      OpTrace.ite (pred x) (OpTrace.cons (elem x) tl) tl
+
 
 @[simp]
-theorem OpTrace.filterOp_eval {α : Type} (stepCost : ℕ) (p : α → Bool) (xs : List α) :
-    (OpTrace.filterOp stepCost p xs).eval = xs.filter p := by
+theorem OpTrace.filterOp_eval {α : Type}
+    (pred : α → OpTrace Bool) (elem : α → OpTrace α) (p : α → Bool)
+    (hpred : ∀ x, (pred x).eval = p x)
+    (helem : ∀ x, (elem x).eval = x)
+    (xs : List α) :
+    (OpTrace.filterOp pred elem xs).eval = xs.filter p := by
   induction xs with
   | nil => rfl
   | cons x xs ih =>
     dsimp [OpTrace.filterOp, OpTrace.eval, List.filter]
-    rw [ih]
+    rw [hpred x, helem x, ih]
     cases p x <;> rfl
 
-@[simp]
-theorem OpTrace.filterOp_steps {α : Type} (stepCost : ℕ) (p : α → Bool) (xs : List α) :
-    (OpTrace.filterOp stepCost p xs).steps = xs.length * stepCost := by
+theorem OpTrace.filterOp_steps_le {α : Type}
+    (pred : α → OpTrace Bool) (elem : α → OpTrace α) (predCost elemCost : ℕ)
+    (hpred : ∀ x, (pred x).steps ≤ predCost)
+    (helem : ∀ x, (elem x).steps ≤ elemCost)
+    (xs : List α) :
+    (OpTrace.filterOp pred elem xs).steps ≤ 1 + xs.length * (predCost + elemCost + 2) := by
   induction xs with
-  | nil => simp [OpTrace.filterOp, OpTrace.steps]
+  | nil =>
+    simp [OpTrace.filterOp, OpTrace.steps]
   | cons x xs ih =>
     dsimp [OpTrace.filterOp, OpTrace.steps, List.length]
-    rw [ih]
-    ring
-
-
+    have hp := hpred x
+    have he := helem x
+    rw [Nat.add_mul, one_mul]
+    split_ifs <;> omega
 
 
 
 def mkCostM' {α : Type} {Spec : α → Prop} {bound : ℕ}
-    (v : α) (c : ℕ) (hs : Spec v) (hc : c ≤ bound) : CostM' α Spec bound where
-  prog := OpTrace.prim c v
-  run := { val := v, cost := c }
+    (p : OpTrace α) (hs : Spec p.eval) (hc : p.steps ≤ bound) :
+    CostM' α Spec bound where
+  prog := p
+  run := p.toCostM
   h_link := rfl
-  h_spec := hs
-  h_cost := hc
+  h_spec := by
+    rw [OpTrace.toCostM_val]
+    exact hs
+  h_cost := by
+    rw [OpTrace.toCostM_cost]
+    exact hc
 
 
 noncomputable def localRootsByRepSearch (n p : ℕ) (F : InstanceSATPlus 2) :
