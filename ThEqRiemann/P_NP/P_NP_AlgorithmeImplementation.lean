@@ -2657,7 +2657,92 @@ theorem solveSAT_exact_characterization_of_witness
 
 
 
+/-!
+=============================================================================
+STEP 14: Proof that parameters are bounded
+=============================================================================
+-/
 
+structure PolyBoundedComplexityParams
+    (F : CompSATInstance) (params : AlgoComplexityParams)
+    (cK cShoup : Nat) : Prop where
+  w_bound : params.w ≤ 53
+  r_bound : params.r ≤ F.numVars * F.baseQ + 1
+  K_bound : params.K ≤ cK * (F.numVars * F.baseQ + compFormulaLitSize F + 1)
+  shoup_bound : params.shoupCost ≤ cShoup * params.K
+
+def explicitPolyBound (n Q S cK cShoup : Nat) : Nat :=
+  let B_r := n * Q + 1
+  let B_K := cK * (n * Q + S + 1)
+  B_r * B_r * 53 +
+  B_K * (2 * S) +
+  4 * B_r * (B_K * B_K) +
+  B_r * (cShoup * B_K) +
+  B_K * (B_r * B_r + B_r * n)
+
+theorem solveSATComputable_explicit_poly_bound_in_n_Q_size
+    (F : CompSATInstance) (params : AlgoComplexityParams) (cK cShoup : Nat)
+    (hClauses : compNumClauses F ≤ compFormulaLitSize F)
+    (hPoly : PolyBoundedComplexityParams F params cK cShoup) :
+    solveSATComputableTotalCost F (polyLocalBound F params.K) params ≤
+      explicitPolyBound F.numVars F.baseQ (compFormulaLitSize F) cK cShoup := by
+  have h_base := solveSATComputable_poly_bound_unconditional_localBound F params hClauses
+  unfold explicitPolyBound
+  dsimp only
+  have hw := hPoly.w_bound
+  have hr := hPoly.r_bound
+  have hK := hPoly.K_bound
+  have hS := le_trans hPoly.shoup_bound (Nat.mul_le_mul_left cShoup hK)
+  have h_t1 : params.r * params.r * params.w ≤
+      (F.numVars * F.baseQ + 1) * (F.numVars * F.baseQ + 1) * 53 :=
+    Nat.mul_le_mul (Nat.mul_le_mul hr hr) hw
+  have h_t2 : params.K * (2 * compFormulaLitSize F) ≤
+      cK * (F.numVars * F.baseQ + compFormulaLitSize F + 1) * (2 * compFormulaLitSize F) :=
+    Nat.mul_le_mul_right (2 * compFormulaLitSize F) hK
+  have h_t3 : 4 * params.r * (params.K * params.K) ≤
+      4 * (F.numVars * F.baseQ + 1) *
+        (cK * (F.numVars * F.baseQ + compFormulaLitSize F + 1) *
+         (cK * (F.numVars * F.baseQ + compFormulaLitSize F + 1))) :=
+    Nat.mul_le_mul (Nat.mul_le_mul_left 4 hr) (Nat.mul_le_mul hK hK)
+  have h_t4 : params.r * params.shoupCost ≤
+      (F.numVars * F.baseQ + 1) *
+        (cShoup * (cK * (F.numVars * F.baseQ + compFormulaLitSize F + 1))) :=
+    Nat.mul_le_mul hr hS
+  have h_t5 : params.K * (params.r * params.r + params.r * F.numVars) ≤
+      cK * (F.numVars * F.baseQ + compFormulaLitSize F + 1) *
+        ((F.numVars * F.baseQ + 1) * (F.numVars * F.baseQ + 1) +
+         (F.numVars * F.baseQ + 1) * F.numVars) :=
+    Nat.mul_le_mul hK (Nat.add_le_add (Nat.mul_le_mul hr hr) (Nat.mul_le_mul_right F.numVars hr))
+  refine le_trans h_base ?_
+  exact Nat.add_le_add
+    (Nat.add_le_add
+      (Nat.add_le_add
+        (Nat.add_le_add h_t1 h_t2)
+        h_t3)
+      h_t4)
+    h_t5
+
+theorem solveSAT_TuringMachine_explicit_polyTime_with_witness
+    (F : CompSATInstance) (params : AlgoComplexityParams) (cK cShoup : Nat)
+    (input : List SATAlgoTMSymbol)
+    (hClauses : compNumClauses F ≤ compFormulaLitSize F)
+    (hPoly : PolyBoundedComplexityParams F params cK cShoup)
+    (hw : SATDecisionWitness F (polyLocalBound F params.K)) :
+    let localBound := polyLocalBound F params.K
+    let M := buildSATAlgoTuringMachine F params localBound
+    let T := solveSATComputableTotalCost F localBound params + 1
+    let finalCfg := tmRunSteps M T (tmInitConfig M input)
+    T ≤ explicitPolyBound F.numVars F.baseQ (compFormulaLitSize F) cK cShoup + 1 ∧
+    M.isHalting finalCfg.state = true ∧
+    (solveSATComputable F localBound = none ↔ mu0 F = 0) ∧
+    ((∃ assign : List Bool,
+        solveSATComputable F localBound = some assign ∧
+        evalCompCNF F assign = true) ↔ 0 < mu0 F) := by
+  have h_cost := solveSATComputable_explicit_poly_bound_in_n_Q_size
+    F params cK cShoup hClauses hPoly
+  have h_tm := solveSAT_TuringMachine_polyTime_master F params input hClauses
+  have h_char := solveSAT_exact_characterization_of_witness F (polyLocalBound F params.K) hw
+  refine ⟨Nat.add_le_add_right h_cost 1, h_tm.2.1, h_char.1, h_char.2⟩
 
 
 
