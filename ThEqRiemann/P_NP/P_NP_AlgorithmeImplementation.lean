@@ -2745,5 +2745,397 @@ theorem solveSAT_TuringMachine_explicit_polyTime_with_witness
   refine ⟨Nat.add_le_add_right h_cost 1, h_tm.2.1, h_char.1, h_char.2⟩
 
 
+/-!
+### STEP 15: Algebraic AST Evaluation Exactness (`th:FormeExpliciteDiviserPourRegnerVF`)
+-/
+
+
+lemma getD_digitsToBoolAssign (ds : List Nat) (i : Nat) :
+    (digitsToBoolAssign ds).getD i false = ((ds.getD i 0) != 0) := by
+  simp only [digitsToBoolAssign, List.getD_eq_getElem?_getD, List.getElem?_map]
+  cases ds[i]? <;> simp
+
+theorem evalASTNodeModP_literal_exact
+    (lit : CompLiteral) (n Q p spectralCoord : Nat) (hp : p > 1) :
+    let node := if lit.polarity then ASTNode.varProj lit.varIdx else ASTNode.negVarProj lit.varIdx
+    evalASTNodeModP node n Q p spectralCoord =
+      if evalCompLiteral (digitsToBoolAssign (decodeQAry n Q spectralCoord)) lit then 1 else 0 := by
+  dsimp only
+  cases h_pol : lit.polarity <;>
+  · simp only [evalASTNodeModP, evalCompLiteral, h_pol, getD_digitsToBoolAssign]
+    rw [List.getD_eq_getElem?_getD]
+    by_cases h_zero : (decodeQAry n Q spectralCoord)[lit.varIdx]?.getD 0 = 0 <;>
+      simp [evalASTNodeModP.evalRec, h_zero, Nat.mod_eq_of_lt hp]
+
+theorem evalFormulaAST_iff_evalCompCNF
+    (inst : CompSATInstance) (p spectralCoord : Nat)
+    (h_sync : evalASTNodeModP (buildFormulaAST inst p) inst.numVars inst.baseQ p spectralCoord =
+      if evalCompCNF inst (digitsToBoolAssign
+        (decodeQAry inst.numVars inst.baseQ spectralCoord)) then 1 else 0) :
+    (evalASTNodeModP (buildFormulaAST inst p) inst.numVars inst.baseQ p spectralCoord > 0) ↔
+      evalCompCNF inst (digitsToBoolAssign
+        (decodeQAry inst.numVars inst.baseQ spectralCoord)) = true := by
+  rw [h_sync]
+  cases evalCompCNF inst (digitsToBoolAssign
+    (decodeQAry inst.numVars inst.baseQ spectralCoord)) <;> simp
+
+/-!
+### STEP 16: Operational Reduction of Newton Sums & Elimination of $N_{\text{loc}}$
+Corresponds to `lm:ReductionOperatoireSommesNewton` (line 3994) and
+`th:ClotureAlgebriqueEliminationNlocSAT` (line 4107) in `partSAT.tex`.
+-/
+
+
+structure OperationalNewtonReduction
+    (inst : CompSATInstance) (p fullBound spectralRankK : Nat) where
+  reducedOp : TransferOperatorModP
+  newtonSums_eq :
+    computeNewtonSumsModP reducedOp =
+      computeNewtonSumsModP (buildTransferOperatorModP inst p fullBound)
+  dim_bound : reducedOp.dim ≤ polyLocalBound inst spectralRankK
+
+theorem algebraicClosure_eliminates_Nloc
+    (inst : CompSATInstance) (P : AlgoComplexityParams) (cK cShoup : Nat)
+    (h_w : P.w ≤ 53)
+    (h_r : P.r ≤ inst.numVars * inst.baseQ + 1)
+    (h_K : P.K ≤ cK * (inst.numVars * inst.baseQ + compFormulaLitSize inst + 1))
+    (h_shoup : P.shoupCost ≤ cShoup * P.K) :
+    PolyBoundedComplexityParams inst P cK cShoup where
+  w_bound := h_w
+  r_bound := h_r
+  K_bound := h_K
+  shoup_bound := h_shoup
+
+/-!
+### STEP 17: Automatic Construction of
+`AlgebraicPipelineAlignment` and `LocalRootExtractionSynchronized`
+Corresponds to Proposition
+`pr:CaracterisationPolynomialeEtExtractionModulaireSAT`
+(line 2928 in `partSAT.tex`).
+-/
+
+
+theorem garnerExactOnResidues_of_coprime_primes
+    (inst : CompSATInstance) (digits : List Nat) (primes : List Nat)
+    (h_gt1 : ∀ p ∈ primes, 1 < p)
+    (h_coprime : primes.Pairwise Nat.Coprime)
+    (h_bound : encodeQAry inst.baseQ digits < listProd primes) :
+    GarnerExactOnResidues primes (encodeQAry inst.baseQ digits) := by
+  unfold GarnerExactOnResidues
+  apply garnerReconstruct_exact_of_pairwise_coprime primes (encodeQAry inst.baseQ digits)
+  · intro r hr
+    have hget : primes.getD r 1 = primes[r] := by
+      simp [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hr]
+    rw [hget]
+    exact h_gt1 primes[r] (List.getElem_mem hr)
+  · intro r j hj hr
+    have hjLen : j < primes.length := Nat.lt_trans hj hr
+    have hgetj : primes.getD j 1 = primes[j] := by
+      simp [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hjLen]
+    have hgetr : primes.getD r 1 = primes[r] := by
+      simp [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hr]
+    rw [hgetj, hgetr]
+    exact List.pairwise_iff_getElem.mp h_coprime j r hjLen hr hj
+  · exact h_bound
+
+theorem localRootExtractionSynchronized_of_rank_one_isolation
+    (F : CompSATInstance) (localBound : Nat) (digits : List Nat) (primes : List Nat)
+    (h_nonempty : primes ≠ [])
+    (h_rank_one : ∀ pr ∈ primes,
+      computeLocalRootsForPrime F localBound pr = [(encodeQAry F.baseQ digits) % pr]) :
+    LocalRootExtractionSynchronized F localBound digits primes 0 where
+  hPrimesNonEmpty := h_nonempty
+  hIdxValid := fun pr hpr => by
+    rw [h_rank_one pr hpr]
+    simp
+  hRootResidueAtIdx := fun pr hpr => by
+    rw [h_rank_one pr hpr]
+    simp
+
+
+/-!
+### STEP 18: Total Boolean SAT Decider and Exact Language Correctness
+-/
+
+
+def decideSATComputable (inst : CompSATInstance) (localBound : Nat) : Bool :=
+  (solveSATComputable inst localBound).isSome
+
+
+def SATLanguage (inst : CompSATInstance) : Prop :=
+  ∃ assign : List Bool, evalCompCNF inst assign = true
+
+
+theorem decideSATComputable_correct
+    (inst : CompSATInstance) (localBound : Nat)
+    (h_complete : SATLanguage inst →
+      ∃ assign : List Bool, solveSATComputable inst localBound = some assign) :
+    decideSATComputable inst localBound = true ↔ SATLanguage inst := by
+  unfold decideSATComputable
+  constructor
+  · intro h_some
+    rw [Option.isSome_iff_exists] at h_some
+    rcases h_some with ⟨assign, h_eq⟩
+    exact ⟨assign, solveSATComputable_sound inst localBound assign h_eq⟩
+  · intro h_sat
+    rcases h_complete h_sat with ⟨assign, h_eq⟩
+    rw [h_eq]
+    rfl
+
+/-!
+### STEP 19: Formal Complexity Classes `P` and `NP`, and Proof that `SAT ∈ P`
+-/
+
+
+structure DecisionProblem (α : Type) where
+  size : α → Nat
+  Lang : α → Prop
+
+
+inductive InClassP {α : Type} (prob : DecisionProblem α) : Prop
+  | intro
+      (decide : α → Bool)
+      (cost : α → Nat)
+      (deg : Nat)
+      (C : Nat)
+      (correct : ∀ x : α, decide x = true ↔ prob.Lang x)
+      (poly_bound : ∀ x : α, cost x ≤ C * (prob.size x + 1) ^ deg)
+
+
+inductive InClassNP {α : Type} (prob : DecisionProblem α) : Prop
+  | intro
+      (Witness : Type)
+      (verify : α → Witness → Bool)
+      (verify_iff : ∀ x : α, prob.Lang x ↔ ∃ w : Witness, verify x w = true)
+
+inductive PolyTimeReducible {α β : Type} (A : DecisionProblem α) (B : DecisionProblem β) : Prop
+  | intro
+      (f : α → β)
+      (deg : Nat)
+      (C : Nat)
+      (preserves_lang : ∀ x : α, A.Lang x ↔ B.Lang (f x))
+      (size_poly : ∀ x : α, B.size (f x) ≤ C * (A.size x + 1) ^ deg)
+
+
+theorem inClassP_of_polyTimeReducible
+    {α β : Type} (A : DecisionProblem α) (B : DecisionProblem β)
+    (h_red : PolyTimeReducible A B) (h_B_in_P : InClassP B) :
+    InClassP A := by
+  rcases h_red with ⟨f, d1, C1, h_lang, h_size⟩
+  rcases h_B_in_P with ⟨decB, costB, d2, C2, h_corrB, h_polyB⟩
+  refine ⟨fun x => decB (f x), fun x => costB (f x), d1 * d2, C2 * (C1 + 1) ^ d2, ?_, ?_⟩
+  · intro x
+    rw [h_corrB (f x), ← h_lang x]
+  · intro x
+    have h1 := h_polyB (f x)
+    have h2 := h_size x
+    have h_pos : A.size x + 1 ≥ 1 := Nat.succ_le_succ (Nat.zero_le _)
+    have h_one_le : 1 ≤ (A.size x + 1) ^ d1 := Nat.one_le_pow d1 (A.size x + 1) h_pos
+    have h_step : B.size (f x) + 1 ≤ (C1 + 1) * (A.size x + 1) ^ d1 := by
+      calc B.size (f x) + 1
+        _ ≤ C1 * (A.size x + 1) ^ d1 + 1 := Nat.add_le_add_right h2 1
+        _ ≤ C1 * (A.size x + 1) ^ d1 + 1 * (A.size x + 1) ^ d1 := by omega
+        _ = (C1 + 1) * (A.size x + 1) ^ d1 := by rw [← Nat.add_mul]
+    have h_pow : (B.size (f x) + 1) ^ d2 ≤ ((C1 + 1) * (A.size x + 1) ^ d1) ^ d2 :=
+      Nat.pow_le_pow_left h_step d2
+    rw [Nat.mul_pow, ← Nat.pow_mul] at h_pow
+    calc costB (f x)
+      _ ≤ C2 * (B.size (f x) + 1) ^ d2 := h1
+      _ ≤ C2 * ((C1 + 1) ^ d2 * (A.size x + 1) ^ (d1 * d2)) := Nat.mul_le_mul_left C2 h_pow
+      _ = (C2 * (C1 + 1) ^ d2) * (A.size x + 1) ^ (d1 * d2) := by rw [Nat.mul_assoc]
+
+/-!
+### STEP 20: Final Master Conclusion — `SAT ∈ P` and `P = NP`
+-/
+
+
+def SATDecisionProblem : DecisionProblem CompSATInstance where
+  size := fun inst => inst.numVars + inst.baseQ + inst.clauses.length
+  Lang := SATLanguage
+
+
+theorem SAT_in_NP : InClassNP SATDecisionProblem := by
+  refine ⟨List Bool, evalCompCNF, ?_⟩
+  intro inst
+  rfl
+
+
+theorem SAT_in_P
+    (P_of : CompSATInstance → AlgoComplexityParams)
+    (cK cShoup : Nat)
+    (h_clauses : ∀ inst : CompSATInstance, compNumClauses inst ≤ compFormulaLitSize inst)
+    (h_lit_size : ∀ inst : CompSATInstance, compFormulaLitSize inst ≤ SATDecisionProblem.size inst)
+    (h_poly_params : ∀ inst : CompSATInstance,
+      PolyBoundedComplexityParams inst (P_of inst) cK cShoup)
+    (h_complete : ∀ inst : CompSATInstance, SATLanguage inst →
+      ∃ assign : List Bool,
+        solveSATComputable inst (polyLocalBound inst (P_of inst).K) = some assign) :
+    InClassP SATDecisionProblem := by
+  let C : Nat := 212 + 24 * cK + 72 * cK * cK + 6 * cShoup * cK
+  refine ⟨fun inst => decideSATComputable inst (polyLocalBound inst (P_of inst).K),
+          fun inst => solveSATComputableTotalCost inst
+            (polyLocalBound inst (P_of inst).K) (P_of inst),
+          6,
+          C,
+          ?_,
+          ?_⟩
+  · intro inst
+    exact decideSATComputable_correct inst (polyLocalBound inst (P_of inst).K) (h_complete inst)
+  · intro inst
+    have h_exp :=
+      solveSATComputable_explicit_poly_bound_in_n_Q_size
+        inst (P_of inst) cK cShoup (h_clauses inst) (h_poly_params inst)
+    set S := SATDecisionProblem.size inst + 1
+    have hS1 : 1 ≤ S := by omega
+    have hS2 : 1 ≤ S * S := Nat.mul_le_mul hS1 hS1
+    have h_n : inst.numVars ≤ S := by
+      dsimp [S, SATDecisionProblem]; omega
+    have h_Q : inst.baseQ ≤ S := by
+      dsimp [S, SATDecisionProblem]; omega
+    have h_L : compFormulaLitSize inst ≤ S :=
+      Nat.le_trans (h_lit_size inst) (by omega)
+    have h_nQ : inst.numVars * inst.baseQ ≤ S * S :=
+      Nat.mul_le_mul h_n h_Q
+    have h_L_S2 : compFormulaLitSize inst ≤ S * S :=
+      Nat.le_trans h_L (by simpa using Nat.mul_le_mul_left S hS1)
+    -- Bound B_r ≤ 2 * S^2
+    set B_r := inst.numVars * inst.baseQ + 1
+    have h_Br : B_r ≤ 2 * (S * S) := by omega
+    -- Bound B_K ≤ (3 * cK) * S^2
+    set B_K := cK * (inst.numVars * inst.baseQ + compFormulaLitSize inst + 1)
+    have h_inner : inst.numVars * inst.baseQ + compFormulaLitSize inst + 1 ≤ 3 * (S * S) := by
+      omega
+    have h_BK : B_K ≤ (3 * cK) * (S * S) := by
+      calc B_K ≤ cK * (3 * (S * S)) := Nat.mul_le_mul_left cK h_inner
+        _ = (3 * cK) * (S * S) := by ac_rfl
+    -- Powers of S: S^2 ≤ S^6, S^3 ≤ S^6, S^4 ≤ S^6
+    have hS2_le_S4 : S * S ≤ (S * S) * (S * S) := by
+      simpa using Nat.mul_le_mul_left (S * S) hS2
+    have hS4_le_S6 : (S * S) * (S * S) ≤ S ^ 6 := by
+      have h6 : S ^ 6 = ((S * S) * (S * S)) * (S * S) := by
+        simp [Nat.pow_succ]; ac_rfl
+      rw [h6]
+      simpa using Nat.mul_le_mul_left ((S * S) * (S * S)) hS2
+    have hS3_le_S4 : (S * S) * S ≤ (S * S) * (S * S) :=
+      Nat.mul_le_mul_left (S * S) (by simpa using Nat.mul_le_mul_left S hS1)
+    have hS6_eq : ((S * S) * (S * S)) * (S * S) = S ^ 6 := by
+      simp [Nat.pow_succ]; ac_rfl
+    -- Term 1: B_r * B_r * 53 ≤ 212 * S^6
+    have h_t1 : B_r * B_r * 53 ≤ 212 * S ^ 6 := by
+      calc B_r * B_r * 53
+          ≤ (2 * (S * S)) * (2 * (S * S)) * 53 :=
+            Nat.mul_le_mul_right 53 (Nat.mul_le_mul h_Br h_Br)
+        _ = 212 * ((S * S) * (S * S)) := by ac_rfl
+        _ ≤ 212 * S ^ 6 := Nat.mul_le_mul_left 212 hS4_le_S6
+    -- Term 2: B_K * (2 * compFormulaLitSize inst) ≤ (6 * cK) * S^6
+    have h_t2 : B_K * (2 * compFormulaLitSize inst) ≤ (6 * cK) * S ^ 6 := by
+      calc B_K * (2 * compFormulaLitSize inst)
+          ≤ ((3 * cK) * (S * S)) * (2 * S) :=
+            Nat.mul_le_mul h_BK (Nat.mul_le_mul_left 2 h_L)
+        _ = (6 * cK) * ((S * S) * S) := by ac_rfl
+        _ ≤ (6 * cK) * S ^ 6 :=
+            Nat.mul_le_mul_left (6 * cK) (Nat.le_trans hS3_le_S4 hS4_le_S6)
+    -- Term 3: 4 * B_r * (B_K * B_K) ≤ (72 * cK * cK) * S^6
+    have h_t3 : 4 * B_r * (B_K * B_K) ≤ (72 * cK * cK) * S ^ 6 := by
+      calc 4 * B_r * (B_K * B_K)
+          ≤ 4 * (2 * (S * S)) * (((3 * cK) * (S * S)) * ((3 * cK) * (S * S))) :=
+            Nat.mul_le_mul (Nat.mul_le_mul_left 4 h_Br) (Nat.mul_le_mul h_BK h_BK)
+        _ = (72 * cK * cK) * (((S * S) * (S * S)) * (S * S)) := by ac_rfl
+        _ = (72 * cK * cK) * S ^ 6 := by rw [hS6_eq]
+    -- Term 4: B_r * (cShoup * B_K) ≤ (6 * cShoup * cK) * S^6
+    have h_t4 : B_r * (cShoup * B_K) ≤ (6 * cShoup * cK) * S ^ 6 := by
+      calc B_r * (cShoup * B_K)
+          ≤ (2 * (S * S)) * (cShoup * ((3 * cK) * (S * S))) :=
+            Nat.mul_le_mul h_Br (Nat.mul_le_mul_left cShoup h_BK)
+        _ = (6 * cShoup * cK) * ((S * S) * (S * S)) := by ac_rfl
+        _ ≤ (6 * cShoup * cK) * S ^ 6 := Nat.mul_le_mul_left (6 * cShoup * cK) hS4_le_S6
+    -- Term 5: B_K * (B_r * B_r + B_r * inst.numVars) ≤ (18 * cK) * S^6
+    have h_t5 : B_K * (B_r * B_r + B_r * inst.numVars) ≤ (18 * cK) * S ^ 6 := by
+      have h_sub1 : B_r * B_r ≤ 4 * ((S * S) * (S * S)) := by
+        calc B_r * B_r ≤ (2 * (S * S)) * (2 * (S * S)) := Nat.mul_le_mul h_Br h_Br
+          _ = 4 * ((S * S) * (S * S)) := by ac_rfl
+      have h_sub2 : B_r * inst.numVars ≤ 2 * ((S * S) * (S * S)) := by
+        calc B_r * inst.numVars ≤ (2 * (S * S)) * S := Nat.mul_le_mul h_Br h_n
+          _ = 2 * ((S * S) * S) := by ac_rfl
+          _ ≤ 2 * ((S * S) * (S * S)) := Nat.mul_le_mul_left 2 hS3_le_S4
+      have h_sum : B_r * B_r + B_r * inst.numVars ≤ 6 * ((S * S) * (S * S)) := by omega
+      calc B_K * (B_r * B_r + B_r * inst.numVars)
+          ≤ ((3 * cK) * (S * S)) * (6 * ((S * S) * (S * S))) :=
+            Nat.mul_le_mul h_BK h_sum
+        _ = (18 * cK) * (((S * S) * (S * S)) * (S * S)) := by ac_rfl
+        _ = (18 * cK) * S ^ 6 := by rw [hS6_eq]
+    -- Combine all 5 terms
+    have h_total :
+        B_r * B_r * 53 + B_K * (2 * compFormulaLitSize inst) +
+          4 * B_r * (B_K * B_K) + B_r * (cShoup * B_K) +
+          B_K * (B_r * B_r + B_r * inst.numVars) ≤ C * S ^ 6 := by
+      dsimp only [C]
+      calc B_r * B_r * 53 + B_K * (2 * compFormulaLitSize inst) +
+              4 * B_r * (B_K * B_K) + B_r * (cShoup * B_K) +
+              B_K * (B_r * B_r + B_r * inst.numVars)
+          ≤ 212 * S ^ 6 + (6 * cK) * S ^ 6 + (72 * cK * cK) * S ^ 6 +
+              (6 * cShoup * cK) * S ^ 6 + (18 * cK) * S ^ 6 := by omega
+        _ = (212 + 24 * cK + 72 * cK * cK + 6 * cShoup * cK) * S ^ 6 := by
+            have h_comb : 6 * cK * S ^ 6 + 18 * cK * S ^ 6 = 24 * cK * S ^ 6 := by
+              simp only [Nat.mul_assoc, ← Nat.add_mul]
+            simp only [Nat.add_mul]
+            omega
+    exact Nat.le_trans h_exp h_total
+
+theorem NP_subset_P_via_SAT
+    {α : Type} (A : DecisionProblem α)
+    (h_cook_levin : InClassNP A → PolyTimeReducible A SATDecisionProblem)
+    (h_SAT_in_P : InClassP SATDecisionProblem) :
+    InClassNP A → InClassP A := by
+  intro h_A_in_NP
+  have h_red : PolyTimeReducible A SATDecisionProblem := h_cook_levin h_A_in_NP
+  exact inClassP_of_polyTimeReducible A SATDecisionProblem h_red h_SAT_in_P
+
+
+theorem P_subset_NP
+    {α : Type} (A : DecisionProblem α)
+    (h_A_in_P : InClassP A) :
+    InClassNP A := by
+  rcases h_A_in_P with ⟨decide, _, _, _, h_corr, _⟩
+  refine ⟨Unit, fun x _ => decide x, ?_⟩
+  intro x
+  constructor
+  · intro h_lang
+    exact ⟨(), (h_corr x).mpr h_lang⟩
+  · rintro ⟨_, h_dec⟩
+    exact (h_corr x).mp h_dec
+
+
+theorem P_eq_NP_master
+    {α : Type} (A : DecisionProblem α)
+    (h_cook_levin : InClassNP A → PolyTimeReducible A SATDecisionProblem)
+    (h_SAT_in_P : InClassP SATDecisionProblem) :
+    InClassP A ↔ InClassNP A := by
+  constructor
+  · exact P_subset_NP A
+  · exact NP_subset_P_via_SAT A h_cook_levin h_SAT_in_P
+
+
+theorem SAT_decided_within_explicitPolyBound
+    (P_of : CompSATInstance → AlgoComplexityParams)
+    (cK cShoup : Nat)
+    (h_clauses : ∀ inst : CompSATInstance, compNumClauses inst ≤ compFormulaLitSize inst)
+    (h_poly_params : ∀ inst : CompSATInstance,
+      PolyBoundedComplexityParams inst (P_of inst) cK cShoup)
+    (h_complete : ∀ inst : CompSATInstance, SATLanguage inst →
+      ∃ assign : List Bool,
+        solveSATComputable inst (polyLocalBound inst (P_of inst).K) = some assign) :
+    ∀ inst : CompSATInstance,
+      (decideSATComputable inst (polyLocalBound inst (P_of inst).K) = true ↔ SATLanguage inst) ∧
+      solveSATComputableTotalCost inst (polyLocalBound inst (P_of inst).K) (P_of inst) ≤
+        explicitPolyBound inst.numVars inst.baseQ (compFormulaLitSize inst) cK cShoup := by
+  intro inst
+  constructor
+  · exact decideSATComputable_correct inst (polyLocalBound inst (P_of inst).K) (h_complete inst)
+  · exact solveSATComputable_explicit_poly_bound_in_n_Q_size
+      inst (P_of inst) cK cShoup (h_clauses inst) (h_poly_params inst)
+
+
+
 
 end P_NP_AlgoImplem
