@@ -1,8 +1,34 @@
 import mathlib
-
+import ThEqRiemann.EqTheorem.DefThEq
+import ThEqRiemann.EqTheorem.EquationnaryTheorem
 
 /-! -/
 namespace P_NP_AlgoImplem
+
+open Set Complex
+open ThEq DefinitionsThEq
+
+
+theorem equationary_theorem'
+    (K : ℕ) (C : CadreGeometrique) (γΩ : ℝ → ℂ) (g : ℂ → ℂ) (y₀ : ℂ)
+    (lamFun : ℂ → Fin K → ℂ) (w : ℂ → Fin K → ℤ)
+    (hlam : ∀ y, Function.Injective (lamFun y))
+    (hw : ∀ y r, w y r ≠ 0)
+    (hmom : ∀ y k, momentsParametres C γΩ g y k =
+      ∑ r : Fin K, (w y r : ℂ) * (lamFun y r) ^ k)
+    (lamLim : Fin K → ℂ)
+    (hlim : Filter.Tendsto lamFun (nhdsWithin y₀ {y₀}ᶜ) (nhds lamLim))
+    (Pf : Set ℂ) (hPf : Set.range lamLim = Pf) :
+    (∀ y : ℂ,
+      IsUnit (hankel0Dynamique K C γΩ g y) ∧
+      spectrum ℂ ((hankel0Dynamique K C γΩ g y)⁻¹ * hankel1Dynamique K C γΩ g y)
+        = Set.range (lamFun y)) ∧
+    (∃ Mlim : Matrix (Fin K) (Fin K) ℂ,
+      Filter.Tendsto
+        (fun y => (hankel0Dynamique K C γΩ g y)⁻¹ * hankel1Dynamique K C γΩ g y)
+        (nhdsWithin y₀ {y₀}ᶜ) (nhds Mlim) ∧
+      spectrum ℂ Mlim = Pf) :=
+  equationary_theorem K C γΩ g y₀ lamFun w hlam hw hmom lamLim hlim Pf hPf
 
 
 /-!
@@ -1650,7 +1676,8 @@ theorem garnerReconstruct_eq_of_valid_table
 
 
 -- ============================================================================
--- ÉTAPE 10ter-C : CORRECTION DE extGcd, invMod ET precomputeGarnerTable
+-- ÉTAPE 10ter-C : CORRECTION OF extGcd,
+-- invMod AND precomputeGarnerTable
 -- ============================================================================
 
 
@@ -2179,6 +2206,459 @@ theorem solveSAT_TuringMachine_polyTime_master
     apply hAcceptIff.mpr
     rw [hSolveEq]
     rfl
+
+/-!
+=============================================================================
+STEP 13: LINK TO THE PAST
+=============================================================================
+-/
+
+
+
+def finAssignToList (F : CompSATInstance) (a : Fin F.numVars → Bool) : List Bool :=
+  List.ofFn a
+
+
+def listAssignToFin (F : CompSATInstance) (assign : List Bool) : Fin F.numVars → Bool :=
+  fun i => assign.getD i.val false
+
+
+def finAssignToDigits (F : CompSATInstance) (a : Fin F.numVars → Bool) : List Nat :=
+  (finAssignToList F a).map (fun b => if b then 1 else 0)
+
+
+def encodeAssignment (F : CompSATInstance) (a : Fin F.numVars → Bool) : ℕ :=
+  encodeQAry F.baseQ (finAssignToDigits F a)
+
+
+def WellFormedFormula (F : CompSATInstance) : Prop :=
+  ∀ c ∈ F.clauses, ∀ lit ∈ c, lit.varIdx < F.numVars
+
+
+lemma digitsToBoolAssign_map_bool (l : List Bool) :
+    digitsToBoolAssign (l.map (fun b => if b then 1 else 0)) = l := by
+  unfold digitsToBoolAssign
+  rw [List.map_map]
+  have h_comp : ((fun d : Nat => d != 0) ∘ (fun b : Bool => if b then 1 else 0)) = id := by
+    funext b
+    cases b <;> rfl
+  rw [h_comp, List.map_id]
+
+
+lemma digitsToBoolAssign_finAssignToDigits (F : CompSATInstance) (a : Fin F.numVars → Bool) :
+    digitsToBoolAssign (finAssignToDigits F a) = finAssignToList F a :=
+  digitsToBoolAssign_map_bool (finAssignToList F a)
+
+
+lemma isValidSatisfyingDigits_of_finAssign
+    (F : CompSATInstance) (a : Fin F.numVars → Bool)
+    (hQ : 2 ≤ F.baseQ)
+    (ha : evalCompCNF F (finAssignToList F a) = true) :
+    IsValidSatisfyingDigits F (finAssignToDigits F a) := by
+  refine ⟨hQ, ?_, ?_, ?_⟩
+  · simp [finAssignToDigits, finAssignToList]
+  · intro d hd
+    simp only [finAssignToDigits, List.mem_map] at hd
+    rcases hd with ⟨b, _, rfl⟩
+    by_cases hb : b = true <;> simp [hb] <;> omega
+  · rw [digitsToBoolAssign_finAssignToDigits]
+    exact ha
+
+
+lemma getD_finAssignToList_listAssignToFin
+    (F : CompSATInstance) (assign : List Bool) (idx : ℕ) (h_idx : idx < F.numVars) :
+    (finAssignToList F (listAssignToFin F assign)).getD idx false = assign.getD idx false := by
+  unfold finAssignToList listAssignToFin
+  rw [List.getD_eq_getElem?_getD, List.getElem?_ofFn]
+  simp [h_idx, List.getD_eq_getElem?_getD]
+
+
+lemma evalCompCNF_finAssignToList_listAssignToFin
+    (F : CompSATInstance) (hWF : WellFormedFormula F) (assign : List Bool) :
+    evalCompCNF F (finAssignToList F (listAssignToFin F assign)) = evalCompCNF F assign := by
+  unfold evalCompCNF
+  rw [Bool.eq_iff_iff]
+  simp only [List.all_eq_true]
+  constructor <;> intro h c hc
+  · have h_clause := h c hc
+    unfold evalCompClause at h_clause ⊢
+    rw [List.any_eq_true] at h_clause ⊢
+    rcases h_clause with ⟨lit, hlit, hval⟩
+    refine ⟨lit, hlit, ?_⟩
+    unfold evalCompLiteral at hval ⊢
+    have h_idx : lit.varIdx < F.numVars := hWF c hc lit hlit
+    rw [getD_finAssignToList_listAssignToFin F assign lit.varIdx h_idx] at hval
+    exact hval
+  · have h_clause := h c hc
+    unfold evalCompClause at h_clause ⊢
+    rw [List.any_eq_true] at h_clause ⊢
+    rcases h_clause with ⟨lit, hlit, hval⟩
+    refine ⟨lit, hlit, ?_⟩
+    unfold evalCompLiteral at hval ⊢
+    have h_idx : lit.varIdx < F.numVars := hWF c hc lit hlit
+    rw [getD_finAssignToList_listAssignToFin F assign lit.varIdx h_idx]
+    exact hval
+
+def SolutionFinset (F : CompSATInstance) : Finset (Fin F.numVars → Bool) :=
+  Finset.univ.filter (fun a => evalCompCNF F (finAssignToList F a) = true)
+
+
+def mu0 (F : CompSATInstance) : ℕ :=
+  (SolutionFinset F).card
+
+
+lemma mu0_eq_zero_iff_unsat (F : CompSATInstance) :
+    mu0 F = 0 ↔ ∀ a : Fin F.numVars → Bool, evalCompCNF F (finAssignToList F a) = false := by
+  unfold mu0 SolutionFinset
+  rw [Finset.card_eq_zero, Finset.filter_eq_empty_iff]
+  constructor
+  · intro h a
+    have ha : a ∈ (Finset.univ : Finset (Fin F.numVars → Bool)) := Finset.mem_univ a
+    have hnot := h ha
+    cases h_eval : evalCompCNF F (finAssignToList F a)
+    · rfl
+    · exact False.elim (hnot h_eval)
+  · intro h a _
+    rw [h a]
+    decide
+
+
+lemma mu0_pos_iff_sat (F : CompSATInstance) :
+    0 < mu0 F ↔ ∃ a : Fin F.numVars → Bool, evalCompCNF F (finAssignToList F a) = true := by
+  unfold mu0 SolutionFinset
+  rw [Finset.card_pos, Finset.Nonempty]
+  constructor
+  · rintro ⟨a, ha⟩
+    rw [Finset.mem_filter] at ha
+    exact ⟨a, ha.2⟩
+  · rintro ⟨a, ha⟩
+    refine ⟨a, Finset.mem_filter.mpr ⟨Finset.mem_univ a, ha⟩⟩
+
+/--
+Proves that if `a : Fin F.numVars → Bool` is a satisfying assignment of `F`, then under the
+hypotheses of the Equationary Theorem (`equationary_theorem'`), there exists a limiting
+Hankel pencil matrix `Mlim` whose complex spectrum contains the `Q`-ary encoding
+`encodeAssignment F a`, and this encoding belongs to the limiting frequency range `lamLim`.
+
+Inputs:
+- `K : ℕ`: dimension of the Hankel matrices / number of active spectral atoms.
+- `F : CompSATInstance`: the SAT formula instance.
+- `C : CadreGeometrique`: the geometric framework for contour integration.
+- `γΩ : ℝ → ℂ`, `g : ℂ → ℂ`, `y₀ : ℂ`: contour, weight function, and target parameter limit.
+- `lamFun : ℂ → Fin K → ℂ`: parameterized eigenvalues.
+- `w : ℂ → Fin K → ℤ`: parameterized non-zero integer weights.
+- `hlam`: injectivity of `lamFun y` for each `y`.
+- `hw`: non-vanishing of the weights `w y r`.
+- `hmom`: exponential sum representation of the parameterized moments `momentsParametres`.
+- `lamLim : Fin K → ℂ`: limiting frequencies as `y → y₀`.
+- `hlim`: convergence of `lamFun` to `lamLim` along the punctured neighborhood of `y₀`.
+- `Pf : Set ℂ`: the limiting pole/frequency set.
+- `hPf`: identification `Set.range lamLim = Pf`.
+- `hPf_sat`: hypothesis that every satisfying assignment's encoding lies in `Pf`.
+- `a : Fin F.numVars → Bool`: a boolean assignment of `F`.
+- `ha`: proof that `a` satisfies `F`.
+
+Output:
+- Existence of `Mlim : Matrix (Fin K) (Fin K) ℂ`
+  such that the Hankel matrix pencil converges
+  to `Mlim`, `(encodeAssignment F a : ℂ) ∈ spectrum ℂ Mlim`,
+  and `∃ r : Fin K, lamLim r = encodeAssignment F a`.
+-/
+theorem sat_solution_mem_hankel_spectrum_via_equationary
+    (K : ℕ) (F : CompSATInstance)
+    (C : CadreGeometrique) (γΩ : ℝ → ℂ) (g : ℂ → ℂ) (y₀ : ℂ)
+    (lamFun : ℂ → Fin K → ℂ) (w : ℂ → Fin K → ℤ)
+    (hlam : ∀ y, Function.Injective (lamFun y))
+    (hw : ∀ y r, w y r ≠ 0)
+    (hmom : ∀ y k, momentsParametres C γΩ g y k =
+      ∑ r : Fin K, (w y r : ℂ) * (lamFun y r) ^ k)
+    (lamLim : Fin K → ℂ)
+    (hlim : Filter.Tendsto lamFun (nhdsWithin y₀ {y₀}ᶜ) (nhds lamLim))
+    (Pf : Set ℂ) (hPf : Set.range lamLim = Pf)
+    (hPf_sat : ∀ a : Fin F.numVars → Bool,
+      evalCompCNF F (finAssignToList F a) = true → (encodeAssignment F a : ℂ) ∈ Pf)
+    (a : Fin F.numVars → Bool) (ha : evalCompCNF F (finAssignToList F a) = true) :
+    ∃ Mlim : Matrix (Fin K) (Fin K) ℂ,
+      Filter.Tendsto
+        (fun y => (hankel0Dynamique K C γΩ g y)⁻¹ * hankel1Dynamique K C γΩ g y)
+        (nhdsWithin y₀ {y₀}ᶜ) (nhds Mlim) ∧
+      (encodeAssignment F a : ℂ) ∈ spectrum ℂ Mlim ∧
+      (∃ r : Fin K, lamLim r = (encodeAssignment F a : ℂ)) := by
+  -- Step 3.1: Invoke `equationary_theorem'` with the given analytic and spectral parameters
+  have h_eq := equationary_theorem' K C γΩ g y₀ lamFun w hlam hw hmom lamLim hlim Pf hPf
+  -- Step 3.2: Extract the second conjunct
+  -- (existence of the limiting matrix `Mlim` and its spectrum)
+  rcases h_eq.2 with ⟨Mlim, hTendsto, hSpec⟩
+  -- Step 3.3: By `hPf_sat`, the encoding of the satisfying assignment `a` belongs to `Pf`
+  have ha_in_Pf : (encodeAssignment F a : ℂ) ∈ Pf := hPf_sat a ha
+  -- Step 3.4: Since `spectrum ℂ Mlim = Pf`, the encoding belongs to `spectrum ℂ Mlim`
+  have ha_in_spec : (encodeAssignment F a : ℂ) ∈ spectrum ℂ Mlim := by
+    rw [hSpec]
+    exact ha_in_Pf
+  -- Step 3.5: Since `Set.range lamLim = Pf`,
+  --there exists an index `r : Fin K` mapping to the encoding
+  have ha_in_range : (encodeAssignment F a : ℂ) ∈ Set.range lamLim := by
+    rw [hPf]
+    exact ha_in_Pf
+  rcases Set.mem_range.mp ha_in_range with ⟨r, hr⟩
+  -- Step 3.6: Package the final witness
+  exact ⟨Mlim, hTendsto, ha_in_spec, ⟨r, hr⟩⟩
+
+
+
+def extractRootsAcrossPrimes (F : CompSATInstance) (localBound : ℕ) : List (List ℕ) :=
+  let qSafe := if F.baseQ < 2 then 2 else F.baseQ
+  let targetProduct := qSafe ^ F.numVars
+  let minPrime := localBound + 2
+  let primes := allocateModularPrimes minPrime targetProduct (F.numVars + 1)
+  primes.map (fun pr =>
+    let op := buildTransferOperatorModP F pr localBound
+    let (s0, newtonSums) := computeNewtonSumsModP op
+    if s0 == 0 then
+      []
+    else
+      let lambdaPoly := newtonGirardSynthesize pr s0 newtonSums
+      extractRootsWithMultiplicity pr lambdaPoly)
+
+
+structure AlgebraicPipelineAlignment'
+    (F : CompSATInstance) (primes : List ℕ) (a : Fin F.numVars → Bool)
+    (extractedRoots : List (List ℕ)) : Prop where
+  roots_nonempty : extractedRoots ≠ []
+  first_branch_nonempty : ∀ r ∈ extractedRoots.head?, r ≠ []
+  garner_recovers_encoding :
+    ∀ r ∈ extractedRoots.head?,
+      garnerReconstruct primes r (precomputeGarnerTable primes) = encodeAssignment F a
+
+
+lemma algebraicPipelineAlignment'_of_hankel_spectrum
+    (K : ℕ) (F : CompSATInstance) (localBound : ℕ) (primes : List ℕ)
+    (a : Fin F.numVars → Bool)
+    (Mlim : Matrix (Fin K) (Fin K) ℂ)
+    (hSpec_a : (encodeAssignment F a : ℂ) ∈ spectrum ℂ Mlim)
+    (h_spectral_branch_nonempty :
+      (encodeAssignment F a : ℂ) ∈ spectrum ℂ Mlim →
+      extractRootsAcrossPrimes F localBound ≠ [] ∧
+      ∀ r ∈ (extractRootsAcrossPrimes F localBound).head?, r ≠ [])
+    (h_spectral_garner_exact :
+      (encodeAssignment F a : ℂ) ∈ spectrum ℂ Mlim →
+      ∀ r ∈ (extractRootsAcrossPrimes F localBound).head?,
+        garnerReconstruct primes r (precomputeGarnerTable primes) = encodeAssignment F a) :
+    AlgebraicPipelineAlignment' F primes a (extractRootsAcrossPrimes F localBound) := by
+  obtain ⟨h_ne, h_head_ne⟩ := h_spectral_branch_nonempty hSpec_a
+  have h_garner := h_spectral_garner_exact hSpec_a
+  exact {
+    roots_nonempty := h_ne
+    first_branch_nonempty := h_head_ne
+    garner_recovers_encoding := h_garner
+  }
+
+
+
+def algebraicPipelineAlignment_of_hankel_spectrum
+    (K : ℕ) (F : CompSATInstance) (localBound : ℕ)
+    (a : Fin F.numVars → Bool)
+    (Mlim : Matrix (Fin K) (Fin K) ℂ)
+    (hSpec_a : (encodeAssignment F a : ℂ) ∈ spectrum ℂ Mlim)
+    (firstBlock : List ℕ) (rest : List (List ℕ)) (targetIdx : ℕ)
+    (h_spectral_roots :
+      (encodeAssignment F a : ℂ) ∈ spectrum ℂ Mlim →
+      extractRootsAcrossPrimes F localBound = firstBlock :: rest)
+    (h_spectral_lt :
+      (encodeAssignment F a : ℂ) ∈ spectrum ℂ Mlim →
+      targetIdx < firstBlock.length)
+    (h_spectral_garner :
+      (encodeAssignment F a : ℂ) ∈ spectrum ℂ Mlim →
+      let qSafe := if F.baseQ < 2 then 2 else F.baseQ
+      let targetProduct := qSafe ^ F.numVars
+      let minPrime := localBound + 2
+      let primes := allocateModularPrimes minPrime targetProduct (F.numVars + 1)
+      let garnerTable := precomputeGarnerTable primes
+      let rootLists := firstBlock :: rest
+      let alignedResidues := rootLists.map (fun rList => rList.getD targetIdx 0)
+      garnerReconstruct primes alignedResidues garnerTable = encodeAssignment F a) :
+    AlgebraicPipelineAlignment F localBound (finAssignToDigits F a) :=
+  { firstBlock := firstBlock
+    rest := rest
+    targetIdx := targetIdx
+    hRoots := h_spectral_roots hSpec_a
+    hLt := h_spectral_lt hSpec_a
+    hGarner := h_spectral_garner hSpec_a }
+
+
+
+theorem solveSAT_dichotomy_via_equationary
+    (K : ℕ) (F : CompSATInstance) (localBound : ℕ)
+    (hQ : 2 ≤ F.baseQ) (hWF : WellFormedFormula F)
+    -- When the solution set is non-empty (0 < mu0 F),
+    -- the Equationary Theorem hypotheses apply:
+    (C : CadreGeometrique) (γΩ : ℝ → ℂ) (g : ℂ → ℂ) (y₀ : ℂ)
+    (lamFun : ℂ → Fin K → ℂ) (w : ℂ → Fin K → ℤ)
+    (hlam : 0 < mu0 F → ∀ y, Function.Injective (lamFun y))
+    (hw : 0 < mu0 F → ∀ y r, w y r ≠ 0)
+    (hmom : 0 < mu0 F → ∀ y k, momentsParametres C γΩ g y k =
+      ∑ r : Fin K, (w y r : ℂ) * (lamFun y r) ^ k)
+    (lamLim : Fin K → ℂ)
+    (hlim : 0 < mu0 F → Filter.Tendsto lamFun (nhdsWithin y₀ {y₀}ᶜ) (nhds lamLim))
+    (Pf : Set ℂ)
+    (hPf : 0 < mu0 F → Set.range lamLim = Pf)
+    (hPf_sat : 0 < mu0 F → ∀ a : Fin F.numVars → Bool,
+      evalCompCNF F (finAssignToList F a) = true → (encodeAssignment F a : ℂ) ∈ Pf)
+    -- Modular synchronization of the spectrum of Mlim
+    -- with root extraction and Garner reconstruction:
+    (firstBlock : List ℕ) (rest : List (List ℕ)) (targetIdx : ℕ)
+    (h_spectral_roots :
+      ∀ Mlim : Matrix (Fin K) (Fin K) ℂ, ∀ a : Fin F.numVars → Bool,
+        (encodeAssignment F a : ℂ) ∈ spectrum ℂ Mlim →
+        extractRootsAcrossPrimes F localBound = firstBlock :: rest)
+    (h_spectral_lt :
+      ∀ Mlim : Matrix (Fin K) (Fin K) ℂ, ∀ a : Fin F.numVars → Bool,
+        (encodeAssignment F a : ℂ) ∈ spectrum ℂ Mlim →
+        targetIdx < firstBlock.length)
+    (h_spectral_garner :
+      ∀ Mlim : Matrix (Fin K) (Fin K) ℂ, ∀ a : Fin F.numVars → Bool,
+        (encodeAssignment F a : ℂ) ∈ spectrum ℂ Mlim →
+        let qSafe := if F.baseQ < 2 then 2 else F.baseQ
+        let targetProduct := qSafe ^ F.numVars
+        let minPrime := localBound + 2
+        let primes := allocateModularPrimes minPrime targetProduct (F.numVars + 1)
+        let garnerTable := precomputeGarnerTable primes
+        let rootLists := firstBlock :: rest
+        let alignedResidues := rootLists.map (fun rList => rList.getD targetIdx 0)
+        garnerReconstruct primes alignedResidues garnerTable = encodeAssignment F a) :
+    (mu0 F = 0 ∧ solveSATComputable F localBound = none) ∨
+    (0 < mu0 F ∧
+      (∃ a : Fin F.numVars → Bool, evalCompCNF F (finAssignToList F a) = true ∧
+        Nonempty (AlgebraicPipelineAlignment F localBound (finAssignToDigits F a))) ∧
+      (∃ b : List Bool,
+        solveSATComputable F localBound = some b ∧ evalCompCNF F b = true)) := by
+  rcases Nat.eq_zero_or_pos (mu0 F) with h_zero | h_pos
+  · left
+    refine ⟨h_zero, ?_⟩
+    have h_unsat : ∀ a : Fin F.numVars → Bool, evalCompCNF F (finAssignToList F a) = false :=
+      (mu0_eq_zero_iff_unsat F).mp h_zero
+    cases h_res : solveSATComputable F localBound with
+    | none => rfl
+    | some b =>
+      have hb_sat : evalCompCNF F b = true :=
+        solveSATComputable_sound F localBound b h_res
+      have hb_fin_sat : evalCompCNF F (finAssignToList F (listAssignToFin F b)) = true := by
+        rw [evalCompCNF_finAssignToList_listAssignToFin F hWF b]
+        exact hb_sat
+      rw [h_unsat (listAssignToFin F b)] at hb_fin_sat
+      contradiction
+  · right
+    refine ⟨h_pos, ?_⟩
+    rcases (mu0_pos_iff_sat F).mp h_pos with ⟨a, ha⟩
+    rcases sat_solution_mem_hankel_spectrum_via_equationary K F C γΩ g y₀
+      lamFun w (hlam h_pos) (hw h_pos) (hmom h_pos) lamLim (hlim h_pos)
+      Pf (hPf h_pos) (hPf_sat h_pos) a ha with ⟨Mlim, _hTendsto, hSpec_a, _hr⟩
+    let h_align : AlgebraicPipelineAlignment F localBound (finAssignToDigits F a) :=
+      algebraicPipelineAlignment_of_hankel_spectrum K F localBound a Mlim hSpec_a
+        firstBlock rest targetIdx
+        (h_spectral_roots Mlim a) (h_spectral_lt Mlim a) (h_spectral_garner Mlim a)
+    have h_valid : IsValidSatisfyingDigits F (finAssignToDigits F a) :=
+      isValidSatisfyingDigits_of_finAssign F a hQ ha
+    have h_complete : ∃ b : List Bool,
+        solveSATComputable F localBound = some b ∧ evalCompCNF F b = true :=
+      solveSATComputable_complete_from_satisfying_digits F localBound
+        (finAssignToDigits F a) h_valid h_align
+    exact ⟨⟨a, ha, ⟨h_align⟩⟩, h_complete⟩
+
+inductive SATDecisionWitness (F : CompSATInstance) (localBound : Nat) : Prop
+  | unsat
+      (h_mu0 : mu0 F = 0)
+      (h_none : solveSATComputable F localBound = none)
+      (h_unsat : ∀ a : Fin F.numVars → Bool, evalCompCNF F (finAssignToList F a) = false)
+  | sat
+      (assign : List Bool)
+      (h_mu0 : 0 < mu0 F)
+      (h_some : solveSATComputable F localBound = some assign)
+      (h_sat : evalCompCNF F assign = true)
+
+theorem solveSAT_always_produces_witness
+    (K : ℕ) (F : CompSATInstance) (localBound : Nat)
+    (hQ : 2 ≤ F.baseQ)
+    (hWF : WellFormedFormula F)
+    (C : CadreGeometrique) (γΩ : ℝ → ℂ) (g : ℂ → ℂ) (y₀ : ℂ)
+    (lamFun : ℂ → Fin K → ℂ) (w : ℂ → Fin K → ℤ)
+    (hlam : 0 < mu0 F → ∀ y, Function.Injective (lamFun y))
+    (hw : 0 < mu0 F → ∀ y r, w y r ≠ 0)
+    (hmom : 0 < mu0 F → ∀ y k, momentsParametres C γΩ g y k =
+      ∑ r : Fin K, (w y r : ℂ) * (lamFun y r) ^ k)
+    (lamLim : Fin K → ℂ)
+    (hlim : 0 < mu0 F → Filter.Tendsto lamFun (nhdsWithin y₀ {y₀}ᶜ) (nhds lamLim))
+    (Pf : Set ℂ)
+    (hPf : 0 < mu0 F → Set.range lamLim = Pf)
+    (hPf_sat : 0 < mu0 F → ∀ a : Fin F.numVars → Bool,
+      evalCompCNF F (finAssignToList F a) = true → (encodeAssignment F a : ℂ) ∈ Pf)
+    (firstRoots : List ℕ) (rest : List (List ℕ)) (targetIdx : ℕ)
+    (h_spectral_roots_nonempty :
+      ∀ Mlim : Matrix (Fin K) (Fin K) ℂ, ∀ a : Fin F.numVars → Bool,
+        (encodeAssignment F a : ℂ) ∈ spectrum ℂ Mlim →
+        extractRootsAcrossPrimes F localBound = firstRoots :: rest)
+    (h_spectral_idx_lt :
+      ∀ Mlim : Matrix (Fin K) (Fin K) ℂ, ∀ a : Fin F.numVars → Bool,
+        (encodeAssignment F a : ℂ) ∈ spectrum ℂ Mlim →
+        targetIdx < firstRoots.length)
+    (h_spectral_garner_exact :
+      ∀ Mlim : Matrix (Fin K) (Fin K) ℂ, ∀ a : Fin F.numVars → Bool,
+        (encodeAssignment F a : ℂ) ∈ spectrum ℂ Mlim →
+        let qSafe := if F.baseQ < 2 then 2 else F.baseQ
+        let targetProduct := qSafe ^ F.numVars
+        let minPrime := localBound + 2
+        let primes := allocateModularPrimes minPrime targetProduct (F.numVars + 1)
+        let garnerTable := precomputeGarnerTable primes
+        let rootLists := firstRoots :: rest
+        let alignedResidues := rootLists.map (fun rList => rList.getD targetIdx 0)
+        garnerReconstruct primes alignedResidues garnerTable = encodeAssignment F a) :
+    SATDecisionWitness F localBound := by
+  have h_dich := solveSAT_dichotomy_via_equationary K F localBound hQ hWF
+    C γΩ g y₀ lamFun w hlam hw hmom lamLim hlim Pf hPf hPf_sat
+    firstRoots rest targetIdx
+    h_spectral_roots_nonempty h_spectral_idx_lt h_spectral_garner_exact
+  rcases h_dich with ⟨h_zero, h_none⟩ | ⟨h_pos, _h_align_exists, ⟨assign, h_some, h_sat⟩⟩
+  · have h_unsat : ∀ a : Fin F.numVars → Bool, evalCompCNF F
+      (finAssignToList F a) = false :=
+      (mu0_eq_zero_iff_unsat F).mp h_zero
+    exact SATDecisionWitness.unsat h_zero h_none h_unsat
+  · exact SATDecisionWitness.sat assign h_pos h_some h_sat
+
+theorem solveSAT_exact_characterization_of_witness
+    (F : CompSATInstance) (localBound : Nat)
+    (hw : SATDecisionWitness F localBound) :
+    (solveSATComputable F localBound = none ↔ mu0 F = 0) ∧
+    ((∃ assign : List Bool,
+        solveSATComputable F localBound = some assign ∧
+        evalCompCNF F assign = true) ↔ 0 < mu0 F) := by
+  cases hw with
+  | unsat h_mu0 h_none _ =>
+    constructor
+    · constructor
+      · intro _; exact h_mu0
+      · intro _; exact h_none
+    · constructor
+      · rintro ⟨assign, h_some, _⟩
+        rw [h_none] at h_some
+        cases h_some
+      · intro h_pos
+        omega
+  | sat assign h_mu0 h_some h_sat =>
+    constructor
+    · constructor
+      · intro h_none
+        rw [h_some] at h_none
+        cases h_none
+      · intro h_zero
+        omega
+    · constructor
+      · intro _; exact h_mu0
+      · intro _; exact ⟨assign, h_some, h_sat⟩
+
+
+
+
+
 
 
 end P_NP_AlgoImplem
