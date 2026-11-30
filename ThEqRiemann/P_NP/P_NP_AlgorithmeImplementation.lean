@@ -1051,6 +1051,11 @@ theorem solveSATComputable_complete_of_witness
   exact reconstructAndVerifyCandidates_complete F _ _
     firstBlock rest targetIdx hLt hSat
 
+
+
+
+
+
 /-!
 =============================================================================
 STEP 10: DISCHARGING WITNESS HYPOTHESES (ALGEBRAIC COMPLETENESS BRIDGE)
@@ -1145,6 +1150,702 @@ theorem solveSATComputable_complete_from_satisfying_digits
 
 
 
+-- ============================================================================
+-- STEP 10bis : RESOLVING LOCK #1 — CONSTRUCTING THE ALIGNMENT INDICATOR
+-- ============================================================================
+
+
+
+def computeLocalRootsForPrime (F : CompSATInstance) (localBound : Nat) (pr : Nat) : List Nat :=
+  let op := buildTransferOperatorModP F pr localBound
+  let (s0, newtonSums) := computeNewtonSumsModP op
+  if s0 == 0 then
+    []
+  else
+    let lambdaPoly := newtonGirardSynthesize pr s0 newtonSums
+    extractRootsWithMultiplicity pr lambdaPoly
+
+theorem map_pipeline_eq_map_computeLocalRoots (F : CompSATInstance) (localBound : Nat)
+    (primes : List Nat) :
+    primes.map (fun pr =>
+      let op := buildTransferOperatorModP F pr localBound
+      let (s0, newtonSums) := computeNewtonSumsModP op
+      if s0 == 0 then
+        []
+      else
+        let lambdaPoly := newtonGirardSynthesize pr s0 newtonSums
+        extractRootsWithMultiplicity pr lambdaPoly) =
+    primes.map (computeLocalRootsForPrime F localBound) := by
+  rfl
+
+structure LocalRootExtractionSynchronized (F : CompSATInstance) (localBound : Nat)
+    (digits : List Nat) (primes : List Nat) (targetIdx : Nat) : Prop where
+  hPrimesNonEmpty : primes ≠ []
+  hIdxValid : ∀ pr : Nat, pr ∈ primes →
+    targetIdx < (computeLocalRootsForPrime F localBound pr).length
+  hRootResidueAtIdx : ∀ pr : Nat, pr ∈ primes →
+    (computeLocalRootsForPrime F localBound pr).getD targetIdx 0 =
+      (encodeQAry F.baseQ digits) % pr
+
+
+theorem map_getD_computeLocalRoots_eq_residues_aux
+    (F : CompSATInstance) (localBound : Nat) (digits : List Nat)
+    (primes : List Nat) (targetIdx : Nat)
+    (hResidues : ∀ pr : Nat, pr ∈ primes →
+      (computeLocalRootsForPrime F localBound pr).getD targetIdx 0 =
+        (encodeQAry F.baseQ digits) % pr) :
+    (primes.map (computeLocalRootsForPrime F localBound)).map
+      (fun rList => rList.getD targetIdx 0) =
+      primes.map (fun pr => (encodeQAry F.baseQ digits) % pr) := by
+  induction primes with
+  | nil =>
+    rfl
+  | cons p ps ih =>
+    simp only [List.map]
+    have hpHead : (computeLocalRootsForPrime F localBound p).getD targetIdx 0 =
+        (encodeQAry F.baseQ digits) % p :=
+      hResidues p List.mem_cons_self
+    have hTail : ∀ pr : Nat, pr ∈ ps →
+        (computeLocalRootsForPrime F localBound pr).getD targetIdx 0 =
+          (encodeQAry F.baseQ digits) % pr := by
+      intro pr hprMem
+      exact hResidues pr (List.mem_cons_of_mem p hprMem)
+    rw [hpHead, ih hTail]
+
+
+theorem map_getD_computeLocalRoots_eq_residues
+    (F : CompSATInstance) (localBound : Nat) (digits : List Nat)
+    (primes : List Nat) (targetIdx : Nat)
+    (hSync : LocalRootExtractionSynchronized F localBound digits primes targetIdx) :
+    (primes.map (computeLocalRootsForPrime F localBound)).map
+      (fun rList => rList.getD targetIdx 0) =
+      primes.map (fun pr => (encodeQAry F.baseQ digits) % pr) := by
+  exact map_getD_computeLocalRoots_eq_residues_aux
+    F localBound digits primes targetIdx hSync.hRootResidueAtIdx
+
+
+theorem encodeQAry_cons_of_ge_two (Q d : Nat) (ds : List Nat) (hQ : 2 ≤ Q) :
+    encodeQAry Q (d :: ds) = d + Q * encodeQAry Q ds := by
+  have hNotLt : ¬ (Q < 2) := Nat.not_lt.mpr hQ
+  have hIf : (if Q < 2 then 2 else Q) = Q := ite_eq_right hNotLt
+  change d + (if Q < 2 then 2 else Q) * encodeQAry Q ds = d + Q * encodeQAry Q ds
+  rw [hIf]
+
+
+theorem encodeQAry_lt_pow_length (Q : Nat) (digits : List Nat)
+    (hQ : 2 ≤ Q) (hDigits : ∀ d ∈ digits, d < Q) :
+    encodeQAry Q digits < Q ^ digits.length := by
+  induction digits with
+  | nil =>
+    change 0 < Q ^ 0
+    simp
+  | cons d ds ih =>
+    rw [List.length_cons, encodeQAry_cons_of_ge_two Q d ds hQ]
+    have hd : d < Q := hDigits d List.mem_cons_self
+    have hds : ∀ x ∈ ds, x < Q := by
+      intro x hx
+      exact hDigits x (List.mem_cons_of_mem d hx)
+    have ihValid : encodeQAry Q ds < Q ^ ds.length := ih hds
+    have hSub : encodeQAry Q ds + 1 ≤ Q ^ ds.length := Nat.succ_le_of_lt ihValid
+    have hMul : Q * (encodeQAry Q ds + 1) ≤ Q * (Q ^ ds.length) :=
+      Nat.mul_le_mul_left Q hSub
+    have hDist : Q * (encodeQAry Q ds + 1) = Q * encodeQAry Q ds + Q := by
+      rw [Nat.mul_add, Nat.mul_one]
+    have hPow : Q ^ (ds.length + 1) = Q ^ ds.length * Q :=
+      Nat.pow_succ Q ds.length
+    have hPowComm : Q * (Q ^ ds.length) = Q ^ ds.length * Q :=
+      Nat.mul_comm Q (Q ^ ds.length)
+    omega
+
+
+theorem encodeQAry_lt_targetProduct_of_valid (F : CompSATInstance) (digits : List Nat)
+    (hValid : IsValidSatisfyingDigits F digits) :
+    encodeQAry F.baseQ digits < (if F.baseQ < 2 then 2 else F.baseQ) ^ F.numVars := by
+  have hQ2 : 2 ≤ F.baseQ := hValid.1
+  have hLen : digits.length = F.numVars := hValid.2.1
+  have hBnd : ∀ d ∈ digits, d < F.baseQ := hValid.2.2.1
+  have hLtPow : encodeQAry F.baseQ digits < F.baseQ ^ digits.length :=
+    encodeQAry_lt_pow_length F.baseQ digits hQ2 hBnd
+  have hNotLt : ¬ (F.baseQ < 2) := Nat.not_lt.mpr hQ2
+  have hIfEq : (if F.baseQ < 2 then 2 else F.baseQ) =
+    F.baseQ := ite_eq_right hNotLt
+  rw [hIfEq, ← hLen]
+  exact hLtPow
+
+def GarnerExactOnResidues (primes : List Nat) (x : Nat) : Prop :=
+  garnerReconstruct primes (primes.map (fun pr => x % pr)) (precomputeGarnerTable primes) = x
+
+def buildAlgebraicPipelineAlignment
+    (F : CompSATInstance) (localBound : Nat) (digits : List Nat) (targetIdx : Nat)
+    (hSync : LocalRootExtractionSynchronized F localBound digits
+      (allocateModularPrimes (localBound + 2)
+        ((if F.baseQ < 2 then 2 else F.baseQ) ^ F.numVars) (F.numVars + 1))
+      targetIdx)
+    (hCRT : GarnerExactOnResidues
+      (allocateModularPrimes (localBound + 2)
+        ((if F.baseQ < 2 then 2 else F.baseQ) ^ F.numVars) (F.numVars + 1))
+      (encodeQAry F.baseQ digits)) :
+    AlgebraicPipelineAlignment F localBound digits :=
+  let qSafe := if F.baseQ < 2 then 2 else F.baseQ
+  let targetProduct := qSafe ^ F.numVars
+  let minPrime := localBound + 2
+  let primes := allocateModularPrimes minPrime targetProduct (F.numVars + 1)
+  match hPrimesEq : primes with
+  | [] =>
+    False.elim (hSync.hPrimesNonEmpty hPrimesEq)
+  | p0 :: pRest =>
+    let firstBlock := computeLocalRootsForPrime F localBound p0
+    let rest := pRest.map (computeLocalRootsForPrime F localBound)
+    { firstBlock := firstBlock
+      rest := rest
+      targetIdx := targetIdx
+      hRoots := by
+        change primes.map (fun pr =>
+          let op := buildTransferOperatorModP F pr localBound
+          let (s0, newtonSums) := computeNewtonSumsModP op
+          if s0 == 0 then
+            []
+          else
+            let lambdaPoly := newtonGirardSynthesize pr s0 newtonSums
+            extractRootsWithMultiplicity pr lambdaPoly) = firstBlock :: rest
+        rw [map_pipeline_eq_map_computeLocalRoots F localBound primes]
+        rw [hPrimesEq]
+        rfl
+      hLt := by
+        have hp0Mem : p0 ∈ primes := by
+          rw [hPrimesEq]
+          exact List.mem_cons_self
+        exact hSync.hIdxValid p0 hp0Mem
+      hGarner := by
+        have hBlocksEq :
+            firstBlock :: rest = primes.map (computeLocalRootsForPrime F localBound) := by
+          rw [hPrimesEq]
+          rfl
+        change garnerReconstruct primes
+          ((firstBlock :: rest).map (fun rList => rList.getD targetIdx 0))
+          (precomputeGarnerTable primes) = encodeQAry F.baseQ digits
+        rw [hBlocksEq]
+        rw [map_getD_computeLocalRoots_eq_residues F localBound digits primes targetIdx hSync]
+        exact hCRT }
+
+
+theorem solveSATComputable_complete_of_spectral_and_crt
+    (F : CompSATInstance) (localBound : Nat) (digits : List Nat) (targetIdx : Nat)
+    (hValid : IsValidSatisfyingDigits F digits)
+    (hSync : LocalRootExtractionSynchronized F localBound digits
+      (allocateModularPrimes (localBound + 2)
+        ((if F.baseQ < 2 then 2 else F.baseQ) ^ F.numVars) (F.numVars + 1))
+      targetIdx)
+    (hCRT : GarnerExactOnResidues
+      (allocateModularPrimes (localBound + 2)
+        ((if F.baseQ < 2 then 2 else F.baseQ) ^ F.numVars) (F.numVars + 1))
+      (encodeQAry F.baseQ digits)) :
+    ∃ assign',
+      solveSATComputable F localBound = some assign' ∧
+      evalCompCNF F assign' = true := by
+  let align := buildAlgebraicPipelineAlignment F localBound digits targetIdx hSync hCRT
+  exact solveSATComputable_complete_from_satisfying_digits F localBound digits hValid align
+
+
+
+-- ============================================================================
+-- STEP 10ter-A : MODULAR ARITHMETIC LEMMAS FOR GARNER RECONSTRUCTION
+-- ============================================================================
+
+
+theorem mulMod_lt (a b p : Nat) (hp : 0 < p) : mulMod a b p < p := by
+  have hp0 : (p == 0) = false := by
+    simp [Nat.ne_of_gt hp]
+  unfold mulMod
+  rw [hp0]
+  simp only [Bool.false_eq_true, ↓reduceIte]
+  exact Nat.mod_lt _ hp
+
+
+theorem subMod_add_left (a c p : Nat) (hp : 0 < p) :
+    subMod (a + c) a p = c % p := by
+  have hp0 : (p == 0) = false := by
+    simp [Nat.ne_of_gt hp]
+  unfold subMod
+  rw [hp0]
+  simp only [Bool.false_eq_true, ↓reduceIte]
+  rw [Nat.add_mod]
+  have ha : a % p < p := Nat.mod_lt a hp
+  have hc : c % p < p := Nat.mod_lt c hp
+  by_cases h : a % p + c % p < p
+  · rw [Nat.mod_eq_of_lt h]
+    have hEq : a % p + c % p + p - a % p = c % p + p := by omega
+    rw [hEq, Nat.add_mod_right, Nat.mod_eq_of_lt hc]
+  · have hGe : p ≤ a % p + c % p := by omega
+    have hSubLt : a % p + c % p - p < p := by omega
+    rw [Nat.mod_eq_sub_mod hGe, Nat.mod_eq_of_lt hSubLt]
+    have hEq : a % p + c % p - p + p - a % p = c % p := by omega
+    rw [hEq, Nat.mod_eq_of_lt hc]
+
+
+theorem mulMod_cancel_inv (q b c p : Nat) (hp : 0 < p)
+    (hinv : (b * c) % p = 1 % p) :
+    mulMod (q * b) c p = q % p := by
+  have hp0 : (p == 0) = false := by
+    simp [Nat.ne_of_gt hp]
+  unfold mulMod
+  rw [hp0]
+  simp only [Bool.false_eq_true, ↓reduceIte]
+  rw [← Nat.mul_mod, Nat.mul_assoc, Nat.mul_mod q (b * c) p, hinv, ← Nat.mul_mod, Nat.mul_one]
+
+def listProd : List Nat → Nat
+  | [] => 1
+  | x :: xs => x * listProd xs
+
+
+theorem listProd_append_singleton (l : List Nat) (x : Nat) :
+    listProd (l ++ [x]) = listProd l * x := by
+  induction l with
+  | nil =>
+    simp [listProd]
+  | cons hd tl ih =>
+    simp [listProd, ih, Nat.mul_assoc]
+
+-- ============================================================================
+-- STEP 10ter-B : CORRECTNESS OF MIXED-RADIX GARNER RECONSTRUCTION
+-- ============================================================================
+
+
+theorem subMod_mod_left (a b p : Nat) : subMod (a % p) b p = subMod a b p := by
+  unfold subMod
+  by_cases hp : p == 0
+  · simp [hp]
+  · simp [hp]
+
+
+theorem mulMod_mod_left (a b p : Nat) : mulMod (a % p) b p = mulMod a b p := by
+  unfold mulMod
+  by_cases hp : p == 0
+  · simp [hp]
+  · simp [hp]
+
+def exactMixedRadixDigits : List Nat → Nat → List Nat
+  | [], _ => []
+  | p :: ps, x => (x % p) :: exactMixedRadixDigits ps (x / p)
+
+
+theorem exactMixedRadixDigits_getD (primes : List Nat) (x k : Nat)
+    (hk : k < primes.length) :
+    (exactMixedRadixDigits primes x).getD k 0 =
+      (x / listProd (primes.take k)) % (primes.getD k 1) := by
+  induction primes generalizing x k with
+  | nil =>
+    simp at hk
+  | cons p ps ih =>
+    cases k with
+    | zero =>
+      simp [exactMixedRadixDigits, listProd, List.getD]
+    | succ k' =>
+      simp only [List.length_cons, Nat.succ_lt_succ_iff] at hk
+      simp only [exactMixedRadixDigits, List.take_succ_cons, listProd, List.getD_cons_succ]
+      rw [ih (x / p) k' hk, Nat.div_div_eq_div_mul]
+
+
+theorem exactMixedRadixDigits_length (primes : List Nat) (x : Nat) :
+    (exactMixedRadixDigits primes x).length = primes.length := by
+  induction primes generalizing x with
+  | nil => rfl
+  | cons p ps ih => simp [exactMixedRadixDigits, ih]
+
+
+theorem evalMixedRadix_foldl_shift (pairs : List (Nat × Nat)) (accVal accProd : Nat) :
+    pairs.foldl (fun (v, prod) (pr, a) => (v + a * prod, prod * pr)) (accVal, accProd) =
+      let base := pairs.foldl (fun (v, prod) (pr, a) => (v + a * prod, prod * pr)) (0, 1)
+      (accVal + accProd * base.1, accProd * base.2) := by
+  induction pairs generalizing accVal accProd with
+  | nil =>
+    simp
+  | cons hd tl ih =>
+    rcases hd with ⟨pr, a⟩
+    simp only [List.foldl_cons]
+    rw [ih (accVal + a * accProd) (accProd * pr), ih (0 + a * 1) (1 * pr)]
+    simp only [Nat.zero_add, Nat.mul_one, Nat.one_mul]
+    apply Prod.ext
+    · ring
+    · ring
+
+theorem evalMixedRadixValue_exact (primes : List Nat) (x : Nat) :
+    evalMixedRadixValue primes (exactMixedRadixDigits primes x) = x % listProd primes := by
+  unfold evalMixedRadixValue
+  dsimp only
+  induction primes generalizing x with
+  | nil =>
+    simp [exactMixedRadixDigits, listProd, Nat.mod_one]
+  | cons p ps ih =>
+    simp only [exactMixedRadixDigits, List.zip_cons_cons, List.foldl_cons, listProd]
+    rw [evalMixedRadix_foldl_shift (List.zip ps (exactMixedRadixDigits ps (x / p)))
+          (0 + x % p * 1) (1 * p)]
+    simp only [Nat.zero_add, Nat.mul_one, Nat.one_mul]
+    have hRec : ((List.zip ps (exactMixedRadixDigits ps (x / p))).foldl
+        (fun (v, prod) (pr, a) => (v + a * prod, prod * pr)) (0, 1)).1 =
+        (x / p) % listProd ps := ih (x / p)
+    rw [hRec]
+    set P := listProd ps
+    by_cases hp : p = 0
+    · subst hp; simp
+    · by_cases hP : P = 0
+      · rw [hP]
+        simp only [Nat.mod_zero, Nat.mul_zero]
+        exact Nat.mod_add_div x p
+      · have hpPos : 0 < p := Nat.pos_of_ne_zero hp
+        have hPPos : 0 < P := Nat.pos_of_ne_zero hP
+        have hDecomp : x = (x % p + p * (x / p % P)) + p * P * (x / p / P) := by
+          have h1 : x % p + p * (x / p) = x := Nat.mod_add_div x p
+          have h2 : x / p % P + P * (x / p / P) = x / p := Nat.mod_add_div (x / p) P
+          conv_lhs => rw [← h1, ← h2]
+          ring
+        have hLt : x % p + p * (x / p % P) < p * P := by
+          have h1 : x % p < p := Nat.mod_lt x hpPos
+          have h2 : x / p % P + 1 ≤ P := Nat.succ_le_of_lt (Nat.mod_lt (x / p) hPPos)
+          have h3 : p * (x / p % P + 1) ≤ p * P := Nat.mul_le_mul_left p h2
+          linarith
+        conv_rhs => rw [hDecomp]
+        rw [Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hLt]
+
+theorem computeMixedRadix_inner_foldl
+    (primes : List Nat) (garnerTable : List (List Nat)) (alphas : List Nat)
+    (x rIdx k : Nat)
+    (hr : rIdx < primes.length)
+    (hk : k ≤ rIdx)
+    (hPos : 0 < primes.getD rIdx 1)
+    (hTable : ∀ j, j < rIdx →
+      ((primes.getD j 1) * ((garnerTable.getD rIdx []).getD j 0)) % (primes.getD rIdx 1) =
+        1 % (primes.getD rIdx 1))
+    (hAlphas : ∀ j, j < k →
+      alphas.getD j 0 = (x / listProd (primes.take j)) % (primes.getD j 1)) :
+    (List.range k).foldl (fun v j =>
+      let pr := primes.getD rIdx 1
+      let invRow := garnerTable.getD rIdx []
+      let alpha_j := alphas.getD j 0
+      let c_jr := invRow.getD j 0
+      let diff := subMod v alpha_j pr
+      mulMod diff c_jr pr
+    ) (x % primes.getD rIdx 1) =
+      (x / listProd (primes.take k)) % (primes.getD rIdx 1) := by
+  induction k with
+  | zero =>
+    simp [listProd]
+  | succ k' ih =>
+    have hk'Lt : k' < rIdx := Nat.lt_of_lt_of_le (Nat.lt_succ_self k') hk
+    have hk'Le : k' ≤ rIdx := Nat.le_of_lt hk'Lt
+    have hk'Len : k' < primes.length := Nat.lt_trans hk'Lt hr
+    have hAlphas' : ∀ j, j < k' →
+        alphas.getD j 0 = (x / listProd (primes.take j)) % (primes.getD j 1) :=
+      fun j hj => hAlphas j (Nat.lt_trans hj (Nat.lt_succ_self k'))
+    rw [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil]
+    rw [ih hk'Le hAlphas']
+    simp only
+    have hAlphaK : alphas.getD k' 0 =
+        (x / listProd (primes.take k')) % (primes.getD k' 1) :=
+      hAlphas k' (Nat.lt_succ_self k')
+    rw [hAlphaK]
+    set pr := primes.getD rIdx 1
+    set pk := primes.getD k' 1
+    set Pk := listProd (primes.take k')
+    set qk := x / Pk
+    set c_kr := (garnerTable.getD rIdx []).getD k' 0
+    have hDivMod : qk = qk % pk + (qk / pk) * pk := by
+      have h := Nat.mod_add_div qk pk
+      linarith
+    rw [subMod_mod_left]
+    conv_lhs => arg 1; arg 1; rw [hDivMod]
+    rw [subMod_add_left (qk % pk) ((qk / pk) * pk) pr hPos]
+    rw [mulMod_mod_left]
+    rw [mulMod_cancel_inv (qk / pk) pk c_kr pr hPos (hTable k' hk'Lt)]
+    have hTakeSucc : primes.take (k' + 1) = primes.take k' ++ [pk] := by
+      rw [List.take_succ_eq_append_getElem hk'Len]
+      have hGetD : pk = primes[k'] := by
+        simp [pk, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hk'Len]
+      rw [hGetD]
+    rw [hTakeSucc, listProd_append_singleton]
+    have hDivMul : qk / pk = x / (Pk * pk) := Nat.div_div_eq_div_mul x Pk pk
+    rw [hDivMul]
+
+theorem computeMixedRadixDigits_eq_exact
+    (primes : List Nat) (garnerTable : List (List Nat)) (x : Nat)
+    (hPos : ∀ r, r < primes.length → 0 < primes.getD r 1)
+    (hTable : ∀ r j, j < r → r < primes.length →
+      ((primes.getD j 1) * ((garnerTable.getD r []).getD j 0)) % (primes.getD r 1) =
+        1 % (primes.getD r 1)) :
+    computeMixedRadixDigits primes (primes.map (fun pr => x % pr)) garnerTable =
+      exactMixedRadixDigits primes x := by
+  unfold computeMixedRadixDigits
+  have hLoop : ∀ (rem rIdx : Nat) (alphas : List Nat),
+      rIdx + rem = primes.length →
+      alphas = (exactMixedRadixDigits primes x).take rIdx →
+      computeMixedRadixDigits.loop primes (primes.map (fun pr => x % pr)) garnerTable
+        rIdx rem alphas = exactMixedRadixDigits primes x := by
+    intro rem
+    induction rem with
+    | zero =>
+      intro rIdx alphas hSum hPrefix
+      have hrEq : rIdx = primes.length := by omega
+      rw [computeMixedRadixDigits.loop, hPrefix, hrEq,
+          ← exactMixedRadixDigits_length primes x, List.take_length]
+    | succ k ih =>
+      intro rIdx alphas hSum hPrefix
+      have hrLt : rIdx < primes.length := by omega
+      unfold computeMixedRadixDigits.loop
+      dsimp only
+      have hRes : ((primes.map (fun pr => x % pr)).getD rIdx 0) % primes.getD rIdx 1 =
+          x % primes.getD rIdx 1 := by
+        have hLen : rIdx < (primes.map (fun pr => x % pr)).length := by
+          simpa using hrLt
+        rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hLen, Option.getD_some]
+        rw [List.getElem_map]
+        have hGetD : primes.getD rIdx 1 = primes[rIdx] := by
+          simp [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hrLt]
+        rw [hGetD, Nat.mod_mod]
+      rw [hRes]
+      have hAlphas : ∀ j, j < rIdx →
+          alphas.getD j 0 = (x / listProd (primes.take j)) % (primes.getD j 1) := by
+        intro j hj
+        have hjLen : j < primes.length := Nat.lt_trans hj hrLt
+        rw [hPrefix]
+        have hTakeGet : ((exactMixedRadixDigits primes x).take rIdx).getD j 0 =
+            (exactMixedRadixDigits primes x).getD j 0 := by
+          have hjTake : j < ((exactMixedRadixDigits primes x).take rIdx).length := by
+            rw [List.length_take, exactMixedRadixDigits_length]
+            omega
+          have hjExact : j < (exactMixedRadixDigits primes x).length := by
+            rw [exactMixedRadixDigits_length]; exact hjLen
+          rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hjTake, Option.getD_some]
+          rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hjExact, Option.getD_some]
+          exact List.getElem_take
+        rw [hTakeGet]
+        exact exactMixedRadixDigits_getD primes x j hjLen
+      rw [computeMixedRadix_inner_foldl primes garnerTable alphas x rIdx rIdx
+            hrLt (Nat.le_refl rIdx) (hPos rIdx hrLt) (fun j hj => hTable rIdx j hj hrLt) hAlphas]
+      apply ih (rIdx + 1) (alphas ++ [(x / listProd (primes.take rIdx)) % (primes.getD rIdx 1)])
+      · omega
+      · rw [hPrefix]
+        have hrExact : rIdx < (exactMixedRadixDigits primes x).length := by
+          rw [exactMixedRadixDigits_length]; exact hrLt
+        rw [List.take_succ_eq_append_getElem hrExact]
+        congr 1
+        have hElem : (exactMixedRadixDigits primes x)[rIdx] =
+            (exactMixedRadixDigits primes x).getD rIdx 0 := by
+          simp [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hrExact]
+        rw [hElem, exactMixedRadixDigits_getD primes x rIdx hrLt]
+  exact hLoop primes.length 0 [] (by omega) (by simp)
+
+
+theorem garnerReconstruct_eq_of_valid_table
+    (primes : List Nat) (garnerTable : List (List Nat)) (x : Nat)
+    (hLt : x < listProd primes)
+    (hPos : ∀ r, r < primes.length → 0 < primes.getD r 1)
+    (hTable : ∀ r j, j < r → r < primes.length →
+      ((primes.getD j 1) * ((garnerTable.getD r []).getD j 0)) % (primes.getD r 1) =
+        1 % (primes.getD r 1)) :
+    garnerReconstruct primes (primes.map (fun pr => x % pr)) garnerTable = x := by
+  unfold garnerReconstruct
+  rw [computeMixedRadixDigits_eq_exact primes garnerTable x hPos hTable]
+  rw [evalMixedRadixValue_exact primes x]
+  exact Nat.mod_eq_of_lt hLt
+
+
+-- ============================================================================
+-- ÉTAPE 10ter-C : CORRECTION DE extGcd, invMod ET precomputeGarnerTable
+-- ============================================================================
+
+
+theorem extGcdAux_bezout (a b old_r r old_s s old_t t : Int) (fuel : Nat)
+    (hOld : old_r = a * old_s + b * old_t)
+    (hCurr : r = a * s + b * t) :
+    let res := extGcdAux old_r r old_s s old_t t fuel
+    res.1 = a * res.2.1 + b * res.2.2 := by
+  induction fuel generalizing old_r r old_s s old_t t with
+  | zero =>
+    simpa [extGcdAux] using hOld
+  | succ f ih =>
+    unfold extGcdAux
+    by_cases hr : r = 0
+    · simp [hr, hOld]
+    · have hrBeq : (r == 0) = false := beq_false_of_ne hr
+      simp only [hrBeq, Bool.false_eq_true, ↓reduceIte]
+      apply ih r (old_r - (old_r / r) * r) s (old_s - (old_r / r) * s) t (old_t - (old_r / r) * t)
+      · exact hCurr
+      · rw [hOld, hCurr]
+        ring
+
+
+theorem extGcdAux_gcd_eq (old_r r old_s s old_t t : Int) (fuel : Nat)
+    (hrNonNeg : 0 ≤ r) (hFuel : r.natAbs < fuel) :
+    (extGcdAux old_r r old_s s old_t t fuel).1.natAbs = Int.gcd old_r r := by
+  induction fuel generalizing old_r r old_s s old_t t with
+  | zero =>
+    omega
+  | succ f ih =>
+    unfold extGcdAux
+    by_cases hr : r = 0
+    · simp [hr]
+    · have hrBeq : (r == 0) = false := beq_false_of_ne hr
+      simp only [hrBeq, Bool.false_eq_true, ↓reduceIte]
+      have hrPos : 0 < r := lt_of_le_of_ne hrNonNeg (Ne.symm hr)
+      have hMod : old_r - (old_r / r) * r = old_r % r := by
+        rw [Int.emod_def]
+        ring
+      have hRemNonNeg : 0 ≤ old_r - (old_r / r) * r := by
+        rw [hMod]
+        exact Int.emod_nonneg old_r hr
+      have hRemLt : (old_r - (old_r / r) * r).natAbs < r.natAbs := by
+        rw [hMod]
+        have hLt : old_r % r < r := Int.emod_lt_of_pos old_r hrPos
+        omega
+      have hFuelNext : (old_r - (old_r / r) * r).natAbs < f := by omega
+      rw [ih r (old_r - (old_r / r) * r) s (old_s - (old_r / r) * s) t (old_t - (old_r / r) * t)
+            hRemNonNeg hFuelNext]
+      rw [hMod, Int.gcd_comm, Int.gcd_emod, Int.gcd_comm]
+
+
+theorem invMod_mul_eq_one_mod (a p : Nat) (hp : 1 < p) (hCop : Nat.Coprime a p) :
+    (a * invMod a p) % p = 1 % p := by
+  unfold invMod
+  have hpNotLe : ¬(p ≤ 1) := by omega
+  have hModNe : a % p ≠ 0 := by
+    intro hZero
+    have hDvd : p ∣ a := Nat.dvd_of_mod_eq_zero hZero
+    have hCopDvd : p ∣ Nat.gcd a p := Nat.dvd_gcd hDvd (dvd_refl p)
+    rw [hCop] at hCopDvd
+    have : p ≤ 1 := Nat.le_of_dvd (by omega) hCopDvd
+    omega
+  simp only [hpNotLe, hModNe, Bool.or_eq_true, decide_eq_true_eq, beq_iff_eq,
+    Int.ofNat_eq_natCast, Int.natCast_emod, mul_ite, mul_zero]
+  set r0 := Int.ofNat (a % p)
+  set r1 := Int.ofNat p
+  have hBez := extGcdAux_bezout r0 r1 r0 r1 1 0 0 1 (r1.natAbs + 1) (by ring) (by ring)
+  have hGcd := extGcdAux_gcd_eq r0 r1 1 0 0 1 (r1.natAbs + 1) (Int.natCast_nonneg p) (by omega)
+  set res := extGcdComputable r0 r1
+  have hCopMod : Nat.Coprime (a % p) p := by
+    rw [Nat.Coprime, ← Nat.gcd_rec]
+    exact hCop.symm
+  have hGcdOne : res.1.natAbs = 1 := by
+    change (extGcdAux r0 r1 1 0 0 1 (r1.natAbs + 1)).1.natAbs = 1
+    rw [hGcd]
+    exact hCopMod
+  have hSign : res.1 = 1 ∨ res.1 = -1 := by omega
+  have hBezEq : res.1 = r0 * res.2.1 + r1 * res.2.2 := hBez
+  have hResNonNeg : 0 ≤ res.1 := by
+    have hAux : ∀ (x y xs s xt t : Int) (f : Nat),
+        0 ≤ x → 0 ≤ y → 0 ≤ (extGcdAux x y xs s xt t f).1 := by
+      intro x y xs s xt t f hx hy
+      induction f generalizing x y xs s xt t with
+      | zero => simpa [extGcdAux] using hx
+      | succ f' ihf =>
+        unfold extGcdAux
+        by_cases hy0 : y = 0
+        · simp [hy0, hx]
+        · have hyBeq : (y == 0) = false := beq_false_of_ne hy0
+          simp only [hyBeq, Bool.false_eq_true, ↓reduceIte]
+          apply ihf y (x - (x / y) * y) s (xs - (x / y) * s) t (xt - (x / y) * t) hy
+          have hMod : x - (x / y) * y = x % y := by
+            rw [Int.emod_def]
+            ring
+          rw [hMod]
+          exact Int.emod_nonneg x hy0
+    exact hAux r0 r1 1 0 0 1 (r1.natAbs + 1) (Int.natCast_nonneg _) (Int.natCast_nonneg _)
+  have hResOne : res.1 = 1 := by omega
+  have hIntMod : (r0 * (if res.2.1 % r1 < 0 then
+    res.2.1 % r1 + r1 else res.2.1 % r1)) % r1 = 1 % r1 := by
+    have h1 : (r0 * res.2.1) % r1 = 1 % r1 := by
+      have : r0 * res.2.1 = 1 - r1 * res.2.2 := by linarith
+      rw [this]
+      simp [Int.sub_emod, Int.mul_emod_right]
+    by_cases hNeg : res.2.1 % r1 < 0
+    · simp only [hNeg, ↓reduceIte]
+      rw [Int.mul_add, Int.add_emod, Int.mul_emod_left, Int.add_zero, Int.emod_emod]
+      rw [Int.mul_emod, Int.emod_emod, ← Int.mul_emod, h1]
+    · simp only [hNeg, ↓reduceIte]
+      rw [Int.mul_emod, Int.emod_emod, ← Int.mul_emod, h1]
+  have hpPosInt : (0 : Int) < r1 := by
+    dsimp [r1]
+    omega
+  have hToNatNonNeg : 0 ≤ (if res.2.1 % r1 < 0 then res.2.1 % r1 + r1 else res.2.1 % r1) := by
+    by_cases hNeg : res.2.1 % r1 < 0
+    · simp only [hNeg, ↓reduceIte]
+      have := Int.emod_lt_of_pos res.2.1 hpPosInt
+      have := Int.emod_nonneg res.2.1 (by omega : r1 ≠ 0)
+      omega
+    · simp only [hNeg, ↓reduceIte]
+      omega
+  zify
+  have hCast : Int.ofNat (if res.2.1 % r1 < 0 then res.2.1 % r1 + r1 else res.2.1 % r1).toNat =
+      if res.2.1 % r1 < 0 then res.2.1 % r1 + r1 else res.2.1 % r1 :=
+    Int.toNat_of_nonneg hToNatNonNeg
+  change (Int.ofNat a * Int.ofNat
+    (if res.2.1 % r1 < 0 then res.2.1 % r1 + r1 else res.2.1 %
+      r1).toNat) % r1 = 1 % r1
+  rw [hCast, Int.mul_emod]
+  have hModA : Int.ofNat a % r1 = r0 % r1 := by
+    dsimp [r0, r1]
+    rw [Int.ofNat_mod_ofNat, Int.ofNat_mod_ofNat, Nat.mod_mod]
+  rw [hModA, ← Int.mul_emod]
+  exact hIntMod
+
+theorem precomputeGarnerTable_spec (primes : List Nat)
+    (hGt1 : ∀ r, r < primes.length → 1 < primes.getD r 1)
+    (hCop : ∀ r j, j < r → r < primes.length →
+      Nat.Coprime (primes.getD j 1) (primes.getD r 1)) :
+    ∀ r j, j < r → r < primes.length →
+      ((primes.getD j 1) * (((precomputeGarnerTable primes).getD r []).getD j 0)) %
+          (primes.getD r 1) =
+        1 % (primes.getD r 1) := by
+  intro r j hj hr
+  unfold precomputeGarnerTable
+  have hrZip : r < (List.zip (List.range primes.length) primes).length := by
+    simp [hr]
+  have hrMap : r < ((List.zip (List.range primes.length) primes).map
+      (fun (r', pr) => (primes.take r').map (fun pj => invMod pj pr))).length := by
+    simp [hr]
+  have hRow : ((List.zip (List.range primes.length) primes).map
+      (fun (r', pr) => (primes.take r').map (fun pj => invMod pj pr))).getD r [] =
+      (primes.take r).map (fun pj => invMod pj primes[r]) := by
+    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hrMap, Option.getD_some]
+    rw [List.getElem_map, List.getElem_zip]
+    simp [List.getElem_range]
+  rw [hRow]
+  have hjTake : j < ((primes.take r).map (fun pj => invMod pj primes[r])).length := by
+    simp [hj, Nat.le_of_lt hr]
+  have hCol : ((primes.take r).map (fun pj => invMod pj primes[r])).getD j 0 =
+      invMod primes[j] primes[r] := by
+    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hjTake, Option.getD_some]
+    rw [List.getElem_map, List.getElem_take]
+  rw [hCol]
+  have hjLen : j < primes.length := Nat.lt_trans hj hr
+  have hGetDj : primes.getD j 1 = primes[j] := by
+    simp [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hjLen]
+  have hGetDr : primes.getD r 1 = primes[r] := by
+    simp [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hr]
+  rw [← hGetDj, ← hGetDr]
+  exact invMod_mul_eq_one_mod (primes.getD j 1) (primes.getD r 1) (hGt1 r hr) (hCop r j hj hr)
+
+
+theorem garnerReconstruct_exact_of_pairwise_coprime
+    (primes : List Nat) (x : Nat)
+    (hGt1 : ∀ r, r < primes.length → 1 < primes.getD r 1)
+    (hCop : ∀ r j, j < r → r < primes.length →
+      Nat.Coprime (primes.getD j 1) (primes.getD r 1))
+    (hLt : x < listProd primes) :
+    garnerReconstruct primes (primes.map (fun pr => x % pr))
+      (precomputeGarnerTable primes) = x := by
+  have hPos : ∀ r, r < primes.length → 0 < primes.getD r 1 := fun r hr =>
+    Nat.lt_trans Nat.zero_lt_one (hGt1 r hr)
+  have hTable := precomputeGarnerTable_spec primes hGt1 hCop
+  have hMod : garnerReconstruct primes (primes.map (fun pr => x % pr))
+      (precomputeGarnerTable primes) = x % listProd primes := by
+    unfold garnerReconstruct
+    rw [computeMixedRadixDigits_eq_exact primes (precomputeGarnerTable primes) x hPos hTable]
+    exact evalMixedRadixValue_exact primes x
+  rw [hMod, Nat.mod_eq_of_lt hLt]
+
+
+
+
 /-!
 =============================================================================
 STEP 11: SPECTRAL COMPRESSION & POLYNOMIAL LOCAL BOUND (FROM partSAT.tex)
@@ -1197,6 +1898,12 @@ theorem solveSATComputable_poly_bound_unconditional_localBound
   have hClosure : polyLocalBound F params.K ≤ params.K :=
     polyLocalBound_le_spectralRank F params.K
   exact solveSATComputable_poly_bound_closed F (polyLocalBound F params.K) params hClauses hClosure
+
+
+
+
+
+
 /-!
 =============================================================================
 STEP 12: FORMAL TURING MACHINE MODEL & POLYNOMIAL-TIME APPLICABILITY
