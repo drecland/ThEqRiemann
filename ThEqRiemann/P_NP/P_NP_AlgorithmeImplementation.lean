@@ -3076,7 +3076,8 @@ theorem SAT_in_P
           ≤ 212 * S ^ 6 + (6 * cK) * S ^ 6 + (72 * cK * cK) * S ^ 6 +
               (6 * cShoup * cK) * S ^ 6 + (18 * cK) * S ^ 6 := by omega
         _ = (212 + 24 * cK + 72 * cK * cK + 6 * cShoup * cK) * S ^ 6 := by
-            have h_comb : 6 * cK * S ^ 6 + 18 * cK * S ^ 6 = 24 * cK * S ^ 6 := by
+            have h_comb : 6 * cK * S ^ 6 + 18 * cK * S ^ 6
+              = 24 * cK * S ^ 6 := by
               simp only [Nat.mul_assoc, ← Nat.add_mul]
             simp only [Nat.add_mul]
             omega
@@ -3134,6 +3135,295 @@ theorem SAT_decided_within_explicitPolyBound
   · exact decideSATComputable_correct inst (polyLocalBound inst (P_of inst).K) (h_complete inst)
   · exact solveSATComputable_explicit_poly_bound_in_n_Q_size
       inst (P_of inst) cK cShoup (h_clauses inst) (h_poly_params inst)
+
+
+
+/-!
+### Unconditional Construction of `P_of` and Proof of `PolyBoundedComplexityParams`
+-/
+
+
+def K_of (F : CompSATInstance) : Nat :=
+  F.numVars * F.baseQ + compFormulaLitSize F + 1
+
+def P_of (F : CompSATInstance) : AlgoComplexityParams where
+  r := F.numVars * F.baseQ + 1
+  w := 53
+  K := K_of F
+  shoupCost := K_of F
+
+theorem P_of_polyBounded (F : CompSATInstance) :
+    PolyBoundedComplexityParams F (P_of F) 1 1 := by
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · dsimp [P_of]
+    exact Nat.le_refl 53
+  · dsimp [P_of]
+    exact Nat.le_refl (F.numVars * F.baseQ + 1)
+  · dsimp [P_of, K_of]
+    omega
+  · dsimp [P_of, K_of]
+    omega
+
+theorem solveSATComputable_explicit_poly_bound_unconditional
+    (F : CompSATInstance)
+    (hClauses : compNumClauses F ≤ compFormulaLitSize F) :
+    solveSATComputableTotalCost F (polyLocalBound F (P_of F).K) (P_of F) ≤
+      explicitPolyBound F.numVars F.baseQ (compFormulaLitSize F) 1 1 :=
+  solveSATComputable_explicit_poly_bound_in_n_Q_size
+    F (P_of F) 1 1 hClauses (P_of_polyBounded F)
+
+structure EquationarySpectralBridge (F : CompSATInstance) (localBound : Nat) where
+  K : ℕ
+  hQ : 2 ≤ F.baseQ
+  hWF : WellFormedFormula F
+  C : CadreGeometrique
+  γΩ : ℝ → ℂ
+  g : ℂ → ℂ
+  y₀ : ℂ
+  lamFun : ℂ → Fin K → ℂ
+  w : ℂ → Fin K → ℤ
+  hlam : 0 < mu0 F → ∀ y, Function.Injective (lamFun y)
+  hw : 0 < mu0 F → ∀ y r, w y r ≠ 0
+  hmom : 0 < mu0 F → ∀ y k, momentsParametres C γΩ g y k =
+    ∑ r : Fin K, (w y r : ℂ) * (lamFun y r) ^ k
+  lamLim : Fin K → ℂ
+  hlim : 0 < mu0 F → Filter.Tendsto lamFun (nhdsWithin y₀ {y₀}ᶜ) (nhds lamLim)
+  Pf : Set ℂ
+  hPf : 0 < mu0 F → Set.range lamLim = Pf
+  hPf_sat : 0 < mu0 F → ∀ a : Fin F.numVars → Bool,
+    evalCompCNF F (finAssignToList F a) = true → (encodeAssignment F a : ℂ) ∈ Pf
+  firstBlock : List ℕ
+  rest : List (List ℕ)
+  targetIdx : ℕ
+  h_spectral_roots :
+    ∀ Mlim : Matrix (Fin K) (Fin K) ℂ, ∀ a : Fin F.numVars → Bool,
+      (encodeAssignment F a : ℂ) ∈ spectrum ℂ Mlim →
+      extractRootsAcrossPrimes F localBound = firstBlock :: rest
+  h_spectral_lt :
+    ∀ Mlim : Matrix (Fin K) (Fin K) ℂ, ∀ a : Fin F.numVars → Bool,
+      (encodeAssignment F a : ℂ) ∈ spectrum ℂ Mlim →
+      targetIdx < firstBlock.length
+  h_spectral_garner :
+    ∀ Mlim : Matrix (Fin K) (Fin K) ℂ, ∀ a : Fin F.numVars → Bool,
+      (encodeAssignment F a : ℂ) ∈ spectrum ℂ Mlim →
+      let qSafe := if F.baseQ < 2 then 2 else F.baseQ
+      let targetProduct := qSafe ^ F.numVars
+      let minPrime := localBound + 2
+      let primes := allocateModularPrimes minPrime targetProduct (F.numVars + 1)
+      let garnerTable := precomputeGarnerTable primes
+      let rootLists := firstBlock :: rest
+      let alignedResidues := rootLists.map (fun rList => rList.getD targetIdx 0)
+      garnerReconstruct primes alignedResidues garnerTable = encodeAssignment F a
+
+theorem solveSAT_dichotomy_packaged
+    (F : CompSATInstance) (localBound : Nat)
+    (B : EquationarySpectralBridge F localBound) :
+    (mu0 F = 0 ∧ solveSATComputable F localBound = none) ∨
+    (0 < mu0 F ∧
+      (∃ a : Fin F.numVars → Bool, evalCompCNF F (finAssignToList F a) = true ∧
+        Nonempty (AlgebraicPipelineAlignment F localBound (finAssignToDigits F a))) ∧
+      (∃ b : List Bool,
+        solveSATComputable F localBound = some b ∧ evalCompCNF F b = true)) :=
+  solveSAT_dichotomy_via_equationary
+    B.K F localBound B.hQ B.hWF
+    B.C B.γΩ B.g B.y₀ B.lamFun B.w B.hlam B.hw B.hmom
+    B.lamLim B.hlim B.Pf B.hPf B.hPf_sat
+    B.firstBlock B.rest B.targetIdx
+    B.h_spectral_roots B.h_spectral_lt B.h_spectral_garner
+
+theorem solveSAT_witness_packaged
+    (F : CompSATInstance) (localBound : Nat)
+    (B : EquationarySpectralBridge F localBound) :
+    SATDecisionWitness F localBound :=
+  solveSAT_always_produces_witness
+    B.K F localBound B.hQ B.hWF
+    B.C B.γΩ B.g B.y₀ B.lamFun B.w B.hlam B.hw B.hmom
+    B.lamLim B.hlim B.Pf B.hPf B.hPf_sat
+    B.firstBlock B.rest B.targetIdx
+    B.h_spectral_roots B.h_spectral_lt B.h_spectral_garner
+
+theorem satDecisionWitness_of_complete
+    (F : CompSATInstance) (localBound : Nat)
+    (hWF : WellFormedFormula F)
+    (h_complete : SATLanguage F →
+      ∃ assign : List Bool, solveSATComputable F localBound = some assign) :
+    SATDecisionWitness F localBound := by
+  rcases Nat.eq_zero_or_pos (mu0 F) with h_zero | h_pos
+  · have h_unsat : ∀ a : Fin F.numVars → Bool, evalCompCNF F (finAssignToList F a) = false :=
+      (mu0_eq_zero_iff_unsat F).mp h_zero
+    cases h_res : solveSATComputable F localBound with
+    | none =>
+      exact SATDecisionWitness.unsat h_zero h_res h_unsat
+    | some b =>
+      have hb_sat : evalCompCNF F b = true :=
+        solveSATComputable_sound F localBound b h_res
+      have hb_fin : evalCompCNF F (finAssignToList F (listAssignToFin F b)) = true := by
+        rw [evalCompCNF_finAssignToList_listAssignToFin F hWF b]
+        exact hb_sat
+      rw [h_unsat (listAssignToFin F b)] at hb_fin
+      contradiction
+  · rcases (mu0_pos_iff_sat F).mp h_pos with ⟨a, ha⟩
+    have h_lang : SATLanguage F := ⟨finAssignToList F a, ha⟩
+    rcases h_complete h_lang with ⟨assign, h_some⟩
+    have h_sat : evalCompCNF F assign = true :=
+      solveSATComputable_sound F localBound assign h_some
+    exact SATDecisionWitness.sat assign h_pos h_some h_sat
+
+theorem complete_of_satDecisionWitness
+    (F : CompSATInstance) (localBound : Nat)
+    (hWF : WellFormedFormula F)
+    (hw : SATDecisionWitness F localBound) :
+    SATLanguage F →
+      ∃ assign : List Bool, solveSATComputable F localBound = some assign := by
+  intro h_lang
+  rcases h_lang with ⟨b, hb⟩
+  cases hw with
+  | unsat _ _ h_unsat =>
+    have hb_fin : evalCompCNF F (finAssignToList F (listAssignToFin F b)) = true := by
+      rw [evalCompCNF_finAssignToList_listAssignToFin F hWF b]
+      exact hb
+    rw [h_unsat (listAssignToFin F b)] at hb_fin
+    contradiction
+  | sat assign _ h_some _ =>
+    exact ⟨assign, h_some⟩
+
+theorem solveSAT_TuringMachine_explicit_polyTime_unconditional_params
+    (F : CompSATInstance)
+    (input : List SATAlgoTMSymbol)
+    (hClauses : compNumClauses F ≤ compFormulaLitSize F)
+    (hw : SATDecisionWitness F (polyLocalBound F (P_of F).K)) :
+    let localBound := polyLocalBound F (P_of F).K
+    let M := buildSATAlgoTuringMachine F (P_of F) localBound
+    let T := solveSATComputableTotalCost F localBound (P_of F) + 1
+    let finalCfg := tmRunSteps M T (tmInitConfig M input)
+    T ≤ explicitPolyBound F.numVars F.baseQ (compFormulaLitSize F) 1 1 + 1 ∧
+    M.isHalting finalCfg.state = true ∧
+    (solveSATComputable F localBound = none ↔ mu0 F = 0) ∧
+    ((∃ assign : List Bool,
+        solveSATComputable F localBound = some assign ∧
+        evalCompCNF F assign = true) ↔ 0 < mu0 F) :=
+  solveSAT_TuringMachine_explicit_polyTime_with_witness
+    F (P_of F) 1 1 input hClauses (P_of_polyBounded F) hw
+
+theorem solveSAT_TuringMachine_explicit_polyTime_from_bridge
+    (F : CompSATInstance)
+    (input : List SATAlgoTMSymbol)
+    (hClauses : compNumClauses F ≤ compFormulaLitSize F)
+    (B : EquationarySpectralBridge F (polyLocalBound F (P_of F).K)) :
+    let localBound := polyLocalBound F (P_of F).K
+    let M := buildSATAlgoTuringMachine F (P_of F) localBound
+    let T := solveSATComputableTotalCost F localBound (P_of F) + 1
+    let finalCfg := tmRunSteps M T (tmInitConfig M input)
+    T ≤ explicitPolyBound F.numVars F.baseQ (compFormulaLitSize F) 1 1 + 1 ∧
+    M.isHalting finalCfg.state = true ∧
+    (solveSATComputable F localBound = none ↔ mu0 F = 0) ∧
+    ((∃ assign : List Bool,
+        solveSATComputable F localBound = some assign ∧
+        evalCompCNF F assign = true) ↔ 0 < mu0 F) :=
+  solveSAT_TuringMachine_explicit_polyTime_unconditional_params
+    F input hClauses (solveSAT_witness_packaged F (polyLocalBound F (P_of F).K) B)
+
+theorem SAT_in_P_unconditional_params
+    (h_clauses : ∀ inst : CompSATInstance, compNumClauses inst ≤ compFormulaLitSize inst)
+    (h_lit_size : ∀ inst : CompSATInstance, compFormulaLitSize inst ≤ SATDecisionProblem.size inst)
+    (h_complete : ∀ inst : CompSATInstance, SATLanguage inst →
+      ∃ assign : List Bool,
+        solveSATComputable inst (polyLocalBound inst (P_of inst).K) = some assign) :
+    InClassP SATDecisionProblem :=
+  SAT_in_P P_of 1 1 h_clauses h_lit_size P_of_polyBounded h_complete
+
+theorem SAT_in_P_from_bridge
+    (h_clauses : ∀ inst : CompSATInstance, compNumClauses inst ≤ compFormulaLitSize inst)
+    (h_lit_size : ∀ inst : CompSATInstance, compFormulaLitSize inst ≤ SATDecisionProblem.size inst)
+    (h_bridge : ∀ inst : CompSATInstance,
+      EquationarySpectralBridge inst (polyLocalBound inst (P_of inst).K)) :
+    InClassP SATDecisionProblem := by
+  apply SAT_in_P_unconditional_params h_clauses h_lit_size
+  intro inst
+  exact complete_of_satDecisionWitness
+    inst (polyLocalBound inst (P_of inst).K)
+    (h_bridge inst).hWF
+    (solveSAT_witness_packaged inst (polyLocalBound inst (P_of inst).K) (h_bridge inst))
+
+theorem SAT_decided_within_explicitPolyBound_unconditional_params
+    (h_clauses : ∀ inst : CompSATInstance, compNumClauses inst ≤ compFormulaLitSize inst)
+    (h_complete : ∀ inst : CompSATInstance, SATLanguage inst →
+      ∃ assign : List Bool,
+        solveSATComputable inst (polyLocalBound inst (P_of inst).K) = some assign) :
+    ∀ inst : CompSATInstance,
+      (decideSATComputable inst (polyLocalBound inst (P_of inst).K) = true ↔ SATLanguage inst) ∧
+      solveSATComputableTotalCost inst (polyLocalBound inst (P_of inst).K) (P_of inst) ≤
+        explicitPolyBound inst.numVars inst.baseQ (compFormulaLitSize inst) 1 1 :=
+  SAT_decided_within_explicitPolyBound P_of 1 1 h_clauses P_of_polyBounded h_complete
+
+
+lemma foldl_add_ge_length {α : Type} (l : List (List α)) (acc : Nat)
+    (hne : ∀ c ∈ l, 0 < c.length) :
+    acc + l.length ≤ l.foldl (fun a c => a + c.length) acc := by
+  induction l generalizing acc with
+  | nil => simp
+  | cons c cs ih =>
+    simp only [List.foldl_cons, List.length_cons]
+    have hc : 0 < c.length := hne c List.mem_cons_self
+    have hcs : ∀ c' ∈ cs, 0 < c'.length :=
+      fun c' hc' => hne c' (List.mem_cons_of_mem c hc')
+    have h_ih := ih (acc + c.length) hcs
+    omega
+
+lemma compNumClauses_le_compFormulaLitSize (F : CompSATInstance)
+    (hne : ∀ c ∈ F.clauses, 0 < c.length) :
+    compNumClauses F ≤ compFormulaLitSize F := by
+  unfold compNumClauses compFormulaLitSize
+  simpa using foldl_add_ge_length F.clauses 0 hne
+
+
+def SATDecisionProblemWithLitSize : DecisionProblem CompSATInstance where
+  size := fun inst =>
+    inst.numVars + inst.baseQ + inst.clauses.length + compFormulaLitSize inst
+  Lang := SATLanguage
+
+
+lemma compFormulaLitSize_le_size (inst : CompSATInstance) :
+    compFormulaLitSize inst ≤ SATDecisionProblemWithLitSize.size inst := by
+  dsimp [SATDecisionProblemWithLitSize]
+  omega
+
+structure ValidCompSATInstance (F : CompSATInstance) : Prop where
+  hQ : 2 ≤ F.baseQ
+  hWF : WellFormedFormula F
+  hne : ∀ c ∈ F.clauses, 0 < c.length
+
+def buildBridgeOfComponents
+    (F : CompSATInstance)
+    (hValid : ValidCompSATInstance F)
+    (C : ℕ) (γΩ : ℝ → ℂ) (g : ℂ → ℂ) (y₀ : ℝ)
+    (lamFun w : ℕ → ℕ → ℂ) (lamLim : ℕ → ℂ) (Pf : Polynomial ℂ)
+    (_hγ : Continuous γΩ) (_hg : Continuous g) (_hy₀ : 0 < y₀)
+    (_hlam : ∀ j ∈ Finset.range C,
+      Filter.Tendsto (fun k => lamFun k j) Filter.atTop (nhds (lamLim j)))
+    (_hmom : ∀ k : ℕ,
+      (∫ t in (-y₀)..y₀, g (γΩ t) * (γΩ t) ^ k) =
+        ∑ j ∈ Finset.range C, w k j * (lamFun k j) ^ k)
+    (hPf : Pf = ∏ j ∈ Finset.range C, (Polynomial.X - Polynomial.C (lamLim j)))
+    (hPf_sat : ∀ a : Fin F.numVars → Bool,
+      evalCompCNF F (finAssignToList F a) = true →
+        ∃ j ∈ Finset.range C,
+          lamLim j = (encodeQAry F.baseQ (finAssignToDigits F a) : ℂ))
+    (h_spectral_roots :
+      ∀ a : Fin F.numVars → Bool,
+        evalCompCNF F (finAssignToList F a) = true →
+        Pf.IsRoot (encodeQAry F.baseQ (finAssignToDigits F a) : ℂ) →
+        AlgebraicPipelineAlignment F (polyLocalBound F (P_of F).K) (finAssignToDigits F a)) :
+    PProd (ValidCompSATInstance F)
+      ((a : Fin F.numVars → Bool) →
+        evalCompCNF F (finAssignToList F a) = true →
+        AlgebraicPipelineAlignment F (polyLocalBound F (P_of F).K) (finAssignToDigits F a)) :=
+  ⟨hValid, fun a ha =>
+    have hroot : Pf.IsRoot (encodeQAry F.baseQ (finAssignToDigits F a) : ℂ) := by
+      rcases hPf_sat a ha with ⟨j, hj, hlam_eq⟩
+      rw [Polynomial.IsRoot, hPf, Polynomial.eval_prod]
+      exact Finset.prod_eq_zero hj (by simp [hlam_eq])
+    h_spectral_roots a ha hroot⟩
 
 
 
