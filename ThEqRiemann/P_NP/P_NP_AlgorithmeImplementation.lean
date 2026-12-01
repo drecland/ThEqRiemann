@@ -3425,7 +3425,129 @@ def buildBridgeOfComponents
       exact Finset.prod_eq_zero hj (by simp [hlam_eq])
     h_spectral_roots a ha hroot⟩
 
+abbrev NonEmptyClauseSATInstance : Type :=
+  { inst : CompSATInstance // ∀ c ∈ inst.clauses, 0 < c.length }
+
+def SATDecisionProblemClean : DecisionProblem NonEmptyClauseSATInstance where
+  size := fun inst =>
+    inst.1.numVars + inst.1.baseQ + inst.1.clauses.length + compFormulaLitSize inst.1
+  Lang := fun inst => SATLanguage inst.1
+
+lemma h_clauses_clean (inst : NonEmptyClauseSATInstance) :
+    compNumClauses inst.1 ≤ compFormulaLitSize inst.1 :=
+  compNumClauses_le_compFormulaLitSize inst.1 inst.2
+
+lemma h_lit_size_clean (inst : NonEmptyClauseSATInstance) :
+    compFormulaLitSize inst.1 ≤ SATDecisionProblemClean.size inst := by
+  dsimp [SATDecisionProblemClean]
+  omega
+
+theorem SAT_in_P_clean
+    (h_complete : ∀ inst : NonEmptyClauseSATInstance, SATLanguage inst.1 →
+      ∃ assign : List Bool,
+        solveSATComputable inst.1 (polyLocalBound inst.1 (P_of inst.1).K) = some assign) :
+    InClassP SATDecisionProblemClean := by
+  let C : Nat := 212 + 24 * 1 + 72 * 1 * 1 + 6 * 1 * 1
+  refine ⟨fun inst => decideSATComputable inst.1 (polyLocalBound inst.1 (P_of inst.1).K),
+          fun inst => solveSATComputableTotalCost inst.1
+            (polyLocalBound inst.1 (P_of inst.1).K)
+              (P_of inst.1), 6, C, ?_, ?_⟩
+  · intro inst
+    exact decideSATComputable_correct inst.1
+      (polyLocalBound inst.1 (P_of inst.1).K) (h_complete inst)
+  · intro inst
+    have h_exp :=
+      solveSATComputable_explicit_poly_bound_in_n_Q_size
+        inst.1 (P_of inst.1) 1 1 (h_clauses_clean inst) (P_of_polyBounded inst.1)
+    set S := SATDecisionProblemClean.size inst + 1
+    have hS1 : 1 ≤ S := by omega
+    have hS2 : 1 ≤ S * S := Nat.mul_le_mul hS1 hS1
+    have h_n : inst.1.numVars ≤ S := by
+      dsimp [S, SATDecisionProblemClean]; omega
+    have h_Q : inst.1.baseQ ≤ S := by
+      dsimp [S, SATDecisionProblemClean]; omega
+    have h_L : compFormulaLitSize inst.1 ≤ S := by
+      have := h_lit_size_clean inst
+      dsimp [S]; omega
+    have h_nQ : inst.1.numVars * inst.1.baseQ ≤ S * S :=
+      Nat.mul_le_mul h_n h_Q
+    have h_L_S2 : compFormulaLitSize inst.1 ≤ S * S :=
+      Nat.le_trans h_L (by simpa using Nat.mul_le_mul_left S hS1)
+    set B_r := inst.1.numVars * inst.1.baseQ + 1
+    have h_Br : B_r ≤ 2 * (S * S) := by omega
+    set B_K := 1 * (inst.1.numVars * inst.1.baseQ + compFormulaLitSize inst.1 + 1)
+    have h_inner :
+        inst.1.numVars * inst.1.baseQ + compFormulaLitSize inst.1 + 1 ≤ 3 * (S * S) := by
+      omega
+    have h_BK : B_K ≤ (3 * 1) * (S * S) := by
+      calc B_K ≤ 1 * (3 * (S * S)) := Nat.mul_le_mul_left 1 h_inner
+        _ = (3 * 1) * (S * S) := by ac_rfl
+    have hS4_le_S6 : (S * S) * (S * S) ≤ S ^ 6 := by
+      have h6 : S ^ 6 = ((S * S) * (S * S)) * (S * S) := by
+        simp [Nat.pow_succ]; ac_rfl
+      rw [h6]
+      simpa using Nat.mul_le_mul_left ((S * S) * (S * S)) hS2
+    have hS3_le_S4 : (S * S) * S ≤ (S * S) * (S * S) :=
+      Nat.mul_le_mul_left (S * S) (by simpa using Nat.mul_le_mul_left S hS1)
+    have hS6_eq : ((S * S) * (S * S)) * (S * S) = S ^ 6 := by
+      simp [Nat.pow_succ]; ac_rfl
+    have h_t1 : B_r * B_r * 53 ≤ 212 * S ^ 6 := by
+      calc B_r * B_r * 53
+          ≤ (2 * (S * S)) * (2 * (S * S)) * 53 :=
+            Nat.mul_le_mul_right 53 (Nat.mul_le_mul h_Br h_Br)
+        _ = 212 * ((S * S) * (S * S)) := by ac_rfl
+        _ ≤ 212 * S ^ 6 := Nat.mul_le_mul_left 212 hS4_le_S6
+    have h_t2 : B_K * (2 * compFormulaLitSize inst.1) ≤ (6 * 1) * S ^ 6 := by
+      calc B_K * (2 * compFormulaLitSize inst.1)
+          ≤ ((3 * 1) * (S * S)) * (2 * S) :=
+            Nat.mul_le_mul h_BK (Nat.mul_le_mul_left 2 h_L)
+        _ = (6 * 1) * ((S * S) * S) := by ac_rfl
+        _ ≤ (6 * 1) * S ^ 6 :=
+            Nat.mul_le_mul_left (6 * 1) (Nat.le_trans hS3_le_S4 hS4_le_S6)
+    have h_t3 : 4 * B_r * (B_K * B_K) ≤ (72 * 1 * 1) * S ^ 6 := by
+      calc 4 * B_r * (B_K * B_K)
+          ≤ 4 * (2 * (S * S)) * (((3 * 1) * (S * S)) * ((3 * 1) * (S * S))) :=
+            Nat.mul_le_mul (Nat.mul_le_mul_left 4 h_Br) (Nat.mul_le_mul h_BK h_BK)
+        _ = (72 * 1 * 1) * (((S * S) * (S * S)) * (S * S)) := by ac_rfl
+        _ = (72 * 1 * 1) * S ^ 6 := by rw [hS6_eq]
+    have h_t4 : B_r * (1 * B_K) ≤ (6 * 1 * 1) * S ^ 6 := by
+      calc B_r * (1 * B_K)
+          ≤ (2 * (S * S)) * (1 * ((3 * 1) * (S * S))) :=
+            Nat.mul_le_mul h_Br (Nat.mul_le_mul_left 1 h_BK)
+        _ = (6 * 1 * 1) * ((S * S) * (S * S)) := by ac_rfl
+        _ ≤ (6 * 1 * 1) * S ^ 6 := Nat.mul_le_mul_left (6 * 1 * 1) hS4_le_S6
+    have h_t5 : B_K * (B_r * B_r + B_r * inst.1.numVars) ≤ (18 * 1) * S ^ 6 := by
+      have h_sub1 : B_r * B_r ≤ 4 * ((S * S) * (S * S)) := by
+        calc B_r * B_r ≤ (2 * (S * S)) * (2 * (S * S)) := Nat.mul_le_mul h_Br h_Br
+          _ = 4 * ((S * S) * (S * S)) := by ac_rfl
+      have h_sub2 : B_r * inst.1.numVars ≤ 2 * ((S * S) * (S * S)) := by
+        calc B_r * inst.1.numVars ≤ (2 * (S * S)) * S := Nat.mul_le_mul h_Br h_n
+          _ = 2 * ((S * S) * S) := by ac_rfl
+          _ ≤ 2 * ((S * S) * (S * S)) := Nat.mul_le_mul_left 2 hS3_le_S4
+      have h_sum : B_r * B_r + B_r * inst.1.numVars ≤ 6 * ((S * S) * (S * S)) := by omega
+      calc B_K * (B_r * B_r + B_r * inst.1.numVars)
+          ≤ ((3 * 1) * (S * S)) * (6 * ((S * S) * (S * S))) :=
+            Nat.mul_le_mul h_BK h_sum
+        _ = (18 * 1) * (((S * S) * (S * S)) * (S * S)) := by ac_rfl
+        _ = (18 * 1) * S ^ 6 := by rw [hS6_eq]
+    have h_total :
+        B_r * B_r * 53 + B_K * (2 * compFormulaLitSize inst.1) +
+          4 * B_r * (B_K * B_K) + B_r * (1 * B_K) +
+          B_K * (B_r * B_r + B_r * inst.1.numVars) ≤ C * S ^ 6 := by
+      dsimp only [C]
+      omega
+    exact Nat.le_trans h_exp h_total
 
 
+theorem SAT_in_P_clean_from_bridge
+    (h_bridge : ∀ inst : NonEmptyClauseSATInstance,
+      EquationarySpectralBridge inst.1 (polyLocalBound inst.1 (P_of inst.1).K)) :
+    InClassP SATDecisionProblemClean := by
+  apply SAT_in_P_clean
+  intro inst
+  exact complete_of_satDecisionWitness
+    inst.1 (polyLocalBound inst.1 (P_of inst.1).K)
+    (h_bridge inst).hWF
+    (solveSAT_witness_packaged inst.1 (polyLocalBound inst.1 (P_of inst.1).K) (h_bridge inst))
 
 end P_NP_AlgoImplem
