@@ -9,6 +9,19 @@ open Set Complex
 open ThEq DefinitionsThEq
 
 
+/-
+All the formalisation in lean (because of missing interface user to lean) is made
+with LLM like Claude or Gemini, but all the result are based on partSAT file that
+was build in a first time in paper proof, and after first formalisations
+of equationnary theorem with the retranscription of lean code, the paper
+was buid in LaTeX in a first Hand version, and after the first formalisation,
+was rectified to more conresponding with Lean File.
+
+So this is normal if LLM are use to made lean code, this is a non human
+acceptable task, without interface.
+-/
+
+
 theorem equationary_theorem'
     (K : ℕ) (C : CadreGeometrique) (γΩ : ℝ → ℂ) (g : ℂ → ℂ) (y₀ : ℂ)
     (lamFun : ℂ → Fin K → ℂ) (w : ℂ → Fin K → ℤ)
@@ -2854,7 +2867,7 @@ theorem localRootExtractionSynchronized_of_rank_one_isolation
 
 
 /-!
-### STEP 18: Total Boolean SAT Decider and Exact Language Correctness
+## STEP 18: Total Boolean SAT Decider and Exact Language Correctness
 -/
 
 
@@ -2945,7 +2958,7 @@ theorem inClassP_of_polyTimeReducible
       _ = (C2 * (C1 + 1) ^ d2) * (A.size x + 1) ^ (d1 * d2) := by rw [Nat.mul_assoc]
 
 /-!
-### STEP 20: Final Master Conclusion — `SAT ∈ P` and `P = NP`
+## STEP 20: Final Master Conclusion — `SAT ∈ P` and `P = NP`
 -/
 
 
@@ -3139,7 +3152,7 @@ theorem SAT_decided_within_explicitPolyBound
 
 
 /-!
-### Unconditional Construction of `P_of` and Proof of `PolyBoundedComplexityParams`
+## Unconditional Construction of `P_of` and Proof of `PolyBoundedComplexityParams`
 -/
 
 
@@ -4046,7 +4059,9 @@ theorem SAT_in_P_clean_unconditional_final :
           ring
 
 
-
+/-!
+## InClassP Turing Machin Modele and Completness without canonicalSpectralProjector
+-/
 
 
 
