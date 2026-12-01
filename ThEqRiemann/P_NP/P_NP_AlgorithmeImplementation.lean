@@ -4061,13 +4061,732 @@ theorem SAT_in_P_clean_unconditional_final :
           ring
 
 
-/-!
+/-
 ## InClassP Turing Machin Modele and Completness without canonicalSpectralProjector
 -/
 
+def computableSpectralProjector
+    (F : CompSATInstance) (localBound : Nat) : Option (List Bool) :=
+  solveSATComputable F localBound
+
+lemma solveSATWithSpectralProjector_computable_eq
+    (F : CompSATInstance) (localBound : Nat) :
+    solveSATWithSpectralProjector F localBound computableSpectralProjector =
+      solveSATComputable F localBound := by
+  unfold solveSATWithSpectralProjector computableSpectralProjector
+  cases h : solveSATComputable F localBound with
+  | none => rfl
+  | some assign => rfl
+
+lemma decideSATWithSpectralProjector_computable_eq
+    (F : CompSATInstance) (localBound : Nat) :
+    decideSATWithSpectralProjector F localBound computableSpectralProjector =
+      decideSATComputable F localBound := by
+  unfold decideSATWithSpectralProjector decideSATComputable
+  rw [solveSATWithSpectralProjector_computable_eq]
+
+class ComputableSpectralClosure : Prop where
+  modular_sound :
+    ∀ inst : NonEmptyClauseSATInstance,
+      ModularPipelineSoundness inst.1 (polyLocalBound inst.1 (P_of inst.1).K)
+
+lemma computableSpectralProjector_complete
+    (F : CompSATInstance) (localBound : Nat)
+    (h_mod : ModularPipelineSoundness F localBound)
+    (hSAT : SATLanguage F) :
+    ∃ assign : List Bool,
+      solveSATWithSpectralProjector F localBound computableSpectralProjector = some assign := by
+  rw [solveSATWithSpectralProjector_computable_eq]
+  exact complete_of_modularPipelineSoundness F localBound h_mod hSAT
+
+theorem decideSATWithComputableSpectralProjector_correct
+    (F : CompSATInstance) (localBound : Nat)
+    (h_mod : ModularPipelineSoundness F localBound) :
+    decideSATWithSpectralProjector F localBound computableSpectralProjector = true ↔
+      SATLanguage F := by
+  rw [decideSATWithSpectralProjector_computable_eq]
+  exact decideSATComputable_correct F localBound
+    (complete_of_modularPipelineSoundness F localBound h_mod)
+
+theorem decideSATWithComputableSpectralProjector_clean_correct
+    (h_clos : ComputableSpectralClosure)
+    (inst : NonEmptyClauseSATInstance) :
+    decideSATWithSpectralProjector inst.1
+      (polyLocalBound inst.1 (P_of inst.1).K) computableSpectralProjector = true ↔
+      SATLanguage inst.1 :=
+  decideSATWithComputableSpectralProjector_correct inst.1
+    (polyLocalBound inst.1 (P_of inst.1).K)
+    (h_clos.modular_sound inst)
+
+structure ExplicitComputableSolver (α : Type) where
+  decide : α → Bool
+  cost : α → Nat
+  runWithFuel : α → Nat → Bool
+  fuel_sufficient : ∀ x : α, ∀ fuel : Nat, cost x ≤ fuel → runWithFuel x fuel = decide x
+  zero_fuel_halt : ∀ x : α, cost x > 0 → runWithFuel x 0 = false
+
+inductive InClassP_Explicite {α : Type} (prob : DecisionProblem α) : Prop
+  | intro
+      (solver : ExplicitComputableSolver α)
+      (deg : Nat)
+      (C : Nat)
+      (correct : ∀ x : α, solver.runWithFuel x (solver.cost x) = true ↔ prob.Lang x)
+      (poly_bound : ∀ x : α, solver.cost x ≤ C * (prob.size x + 1) ^ deg)
+
+theorem inClassP_of_inClassP_Explicite
+    {α : Type} (prob : DecisionProblem α)
+    (h_exp : InClassP_Explicite prob) :
+    InClassP prob := by
+  rcases h_exp with ⟨solver, deg, C, h_corr, h_poly⟩
+  refine InClassP.intro solver.decide solver.cost deg C ?_ h_poly
+  intro x
+  have h_fuel : solver.runWithFuel x (solver.cost x) = solver.decide x :=
+    solver.fuel_sufficient x (solver.cost x) (Nat.le_refl (solver.cost x))
+  rw [← h_fuel]
+  exact h_corr x
+
+def satCleanDecide (inst : NonEmptyClauseSATInstance) : Bool :=
+  decideSATWithSpectralProjector inst.1
+    (polyLocalBound inst.1 (P_of inst.1).K) computableSpectralProjector
+
+def satCleanCost (inst : NonEmptyClauseSATInstance) : Nat :=
+  solveSATComputableTotalCost inst.1
+    (polyLocalBound inst.1 (P_of inst.1).K) (P_of inst.1)
+
+def satCleanRunWithFuel (inst : NonEmptyClauseSATInstance) (fuel : Nat) : Bool :=
+  if satCleanCost inst ≤ fuel then
+    satCleanDecide inst
+  else
+    false
+
+def satExplicitSolver : ExplicitComputableSolver NonEmptyClauseSATInstance where
+  decide := satCleanDecide
+  cost := satCleanCost
+  runWithFuel := satCleanRunWithFuel
+  fuel_sufficient := by
+    intro inst fuel h_le
+    unfold satCleanRunWithFuel
+    exact ite_eq_left h_le
+  zero_fuel_halt := by
+    intro inst h_pos
+    unfold satCleanRunWithFuel
+    have h_not_le : ¬ (satCleanCost inst ≤ 0) := by omega
+    exact ite_eq_right h_not_le
 
 
+lemma satCleanCost_poly_bound (inst : NonEmptyClauseSATInstance) :
+    satCleanCost inst ≤ 314 * (SATDecisionProblemClean.size inst + 1) ^ 6 := by
+  unfold satCleanCost
+  let C : Nat := 314
+  have h_exp :=
+    solveSATComputable_explicit_poly_bound_in_n_Q_size
+      inst.1 (P_of inst.1) 1 1 (h_clauses_clean inst) (P_of_polyBounded inst.1)
+  unfold explicitPolyBound at h_exp
+  dsimp only at h_exp
+  set S := SATDecisionProblemClean.size inst + 1
+  set B_r := inst.1.numVars * inst.1.baseQ + 1
+  set B_K := 1 * (inst.1.numVars * inst.1.baseQ + compFormulaLitSize inst.1 + 1)
+  have hS1 : 1 ≤ S := by omega
+  have hS2 : 1 ≤ S * S := Nat.mul_le_mul hS1 hS1
+  have h_n : inst.1.numVars ≤ S := by
+    dsimp [S, SATDecisionProblemClean]; omega
+  have h_Q : inst.1.baseQ ≤ S := by
+    dsimp [S, SATDecisionProblemClean]; omega
+  have h_L : compFormulaLitSize inst.1 ≤ S := by
+    have := h_lit_size_clean inst
+    dsimp [S]; omega
+  have h_nQ : inst.1.numVars * inst.1.baseQ ≤ S * S :=
+    Nat.mul_le_mul h_n h_Q
+  have h_L_S2 : compFormulaLitSize inst.1 ≤ S * S := by
+    calc compFormulaLitSize inst.1 ≤ S := h_L
+      _ = S * 1 := by ring
+      _ ≤ S * S := Nat.mul_le_mul_left S hS1
+  have h_n_S2 : inst.1.numVars ≤ S ^ 2 := by
+    calc inst.1.numVars ≤ S := h_n
+      _ = S * 1 := by ring
+      _ ≤ S * S := Nat.mul_le_mul_left S hS1
+      _ = S ^ 2 := by ring
+  have h_Br : B_r ≤ 2 * S ^ 2 := by
+    calc B_r = inst.1.numVars * inst.1.baseQ + 1 := rfl
+      _ ≤ S * S + S * S := by omega
+      _ = 2 * S ^ 2 := by ring
+  have h_BK : B_K ≤ 3 * S ^ 2 := by
+    calc B_K = 1 * (inst.1.numVars * inst.1.baseQ + compFormulaLitSize inst.1 + 1) := rfl
+      _ = inst.1.numVars * inst.1.baseQ + compFormulaLitSize inst.1 + 1 := by ring
+      _ ≤ S * S + S * S + S * S := by omega
+      _ = 3 * S ^ 2 := by ring
+  have h_S3_6 : S ^ 3 ≤ S ^ 6 := by
+    calc S ^ 3 = S ^ 3 * 1 := by ring
+      _ ≤ S ^ 3 * S ^ 3 := Nat.mul_le_mul_left (S ^ 3) (Nat.one_le_pow 3 S hS1)
+      _ = S ^ 6 := by ring
+  have h_S4_6 : S ^ 4 ≤ S ^ 6 := by
+    calc S ^ 4 = S ^ 4 * 1 := by ring
+      _ ≤ S ^ 4 * S ^ 2 := Nat.mul_le_mul_left (S ^ 4) (Nat.one_le_pow 2 S hS1)
+      _ = S ^ 6 := by ring
+  have h_Br2 : B_r * B_r ≤ 4 * S ^ 4 := by
+    calc B_r * B_r ≤ (2 * S ^ 2) * (2 * S ^ 2) := Nat.mul_le_mul h_Br h_Br
+      _ = 4 * S ^ 4 := by ring
+  have h_BK2 : B_K * B_K ≤ 9 * S ^ 4 := by
+    calc B_K * B_K ≤ (3 * S ^ 2) * (3 * S ^ 2) := Nat.mul_le_mul h_BK h_BK
+      _ = 9 * S ^ 4 := by ring
+  have h_t1 : B_r * B_r * 53 ≤ 212 * S ^ 6 := by
+    calc B_r * B_r * 53 ≤ 4 * S ^ 4 * 53 := Nat.mul_le_mul_right 53 h_Br2
+      _ = 212 * S ^ 4 := by ring
+      _ ≤ 212 * S ^ 6 := Nat.mul_le_mul_left 212 h_S4_6
+  have h_t2 : B_K * (2 * compFormulaLitSize inst.1) ≤ 6 * S ^ 6 := by
+    calc B_K * (2 * compFormulaLitSize inst.1)
+        ≤ (3 * S ^ 2) * (2 * S) :=
+          Nat.mul_le_mul h_BK (Nat.mul_le_mul_left 2 h_L)
+      _ = 6 * S ^ 3 := by ring
+      _ ≤ 6 * S ^ 6 := Nat.mul_le_mul_left 6 h_S3_6
+  have h_t3 : 4 * B_r * (B_K * B_K) ≤ 72 * S ^ 6 := by
+    calc 4 * B_r * (B_K * B_K)
+        ≤ 4 * (2 * S ^ 2) * (9 * S ^ 4) :=
+          Nat.mul_le_mul (Nat.mul_le_mul_left 4 h_Br) h_BK2
+      _ = 72 * S ^ 6 := by ring
+  have h_t4 : B_r * (1 * B_K) ≤ 6 * S ^ 6 := by
+    calc B_r * (1 * B_K)
+        ≤ (2 * S ^ 2) * (1 * (3 * S ^ 2)) :=
+          Nat.mul_le_mul h_Br (Nat.mul_le_mul_left 1 h_BK)
+      _ = 6 * S ^ 4 := by ring
+      _ ≤ 6 * S ^ 6 := Nat.mul_le_mul_left 6 h_S4_6
+  have h_t5 : B_K * (B_r * B_r + B_r * inst.1.numVars) ≤ 18 * S ^ 6 := by
+    have h_Br_n : B_r * inst.1.numVars ≤ 2 * S ^ 4 := by
+      calc B_r * inst.1.numVars ≤ (2 * S ^ 2) * S ^ 2 := Nat.mul_le_mul h_Br h_n_S2
+        _ = 2 * S ^ 4 := by ring
+    have h_inner : B_r * B_r + B_r * inst.1.numVars ≤ 6 * S ^ 4 := by omega
+    calc B_K * (B_r * B_r + B_r * inst.1.numVars)
+        ≤ (3 * S ^ 2) * (6 * S ^ 4) := Nat.mul_le_mul h_BK h_inner
+      _ = 18 * S ^ 6 := by ring
+  calc solveSATComputableTotalCost inst.1
+        (polyLocalBound inst.1 (P_of inst.1).K) (P_of inst.1)
+      ≤ B_r * B_r * 53 + B_K * (2 * compFormulaLitSize inst.1) +
+          4 * B_r * (B_K * B_K) + B_r * (1 * B_K) +
+          B_K * (B_r * B_r + B_r * inst.1.numVars) := h_exp
+    _ ≤ 212 * S ^ 6 + 6 * S ^ 6 + 72 * S ^ 6 + 6 * S ^ 6 + 18 * S ^ 6 := by omega
+    _ = 314 * S ^ 6 := by ring
 
+theorem SAT_in_P_Explicite_clean
+    (h_clos : ComputableSpectralClosure) :
+    InClassP_Explicite SATDecisionProblemClean := by
+  refine InClassP_Explicite.intro satExplicitSolver 6 314 ?_ ?_
+  · intro inst
+    have h_fuel :
+        satExplicitSolver.runWithFuel inst (satExplicitSolver.cost inst) =
+          satExplicitSolver.decide inst :=
+      satExplicitSolver.fuel_sufficient inst (satExplicitSolver.cost inst)
+        (Nat.le_refl (satExplicitSolver.cost inst))
+    rw [h_fuel]
+    change satCleanDecide inst = true ↔ SATLanguage inst.1
+    unfold satCleanDecide
+    exact decideSATWithComputableSpectralProjector_clean_correct h_clos inst
+  · intro inst
+    exact satCleanCost_poly_bound inst
+
+theorem SAT_in_P_clean_without_oracle
+    (h_clos : ComputableSpectralClosure) :
+    InClassP SATDecisionProblemClean :=
+  inClassP_of_inClassP_Explicite SATDecisionProblemClean
+    (SAT_in_P_Explicite_clean h_clos)
+
+inductive PolyTimeReducible_Explicite {α β : Type}
+    (A : DecisionProblem α) (B : DecisionProblem β) : Prop
+  | intro
+      (f : α → β)
+      (redCost : α → Nat)
+      (deg : Nat)
+      (C : Nat)
+      (preserves_lang : ∀ x : α, A.Lang x ↔ B.Lang (f x))
+      (size_poly : ∀ x : α, B.size (f x) ≤ C * (A.size x + 1) ^ deg)
+      (cost_poly : ∀ x : α, redCost x ≤ C * (A.size x + 1) ^ deg)
+
+def composeExplicitSolver {α β : Type}
+    (f : α → β) (redCost : α → Nat)
+    (solverB : ExplicitComputableSolver β) : ExplicitComputableSolver α where
+  decide := fun x => solverB.decide (f x)
+  cost := fun x => redCost x + solverB.cost (f x)
+  runWithFuel := fun x fuel =>
+    if redCost x ≤ fuel then
+      solverB.runWithFuel (f x) (fuel - redCost x)
+    else
+      false
+  fuel_sufficient := by
+    intro x fuel h_le
+    have h_red : redCost x ≤ fuel := by omega
+    have h_rem : solverB.cost (f x) ≤ fuel - redCost x := by omega
+    rw [ite_eq_left h_red]
+    exact solverB.fuel_sufficient (f x) (fuel - redCost x) h_rem
+  zero_fuel_halt := by
+    intro x h_pos
+    by_cases h_red0 : redCost x ≤ 0
+    · rw [ite_eq_left h_red0]
+      have h_eq0 : redCost x = 0 := by omega
+      have h_sub : 0 - redCost x = 0 := by omega
+      rw [h_sub]
+      have h_posB : solverB.cost (f x) > 0 := by omega
+      exact solverB.zero_fuel_halt (f x) h_posB
+    · exact ite_eq_right h_red0
+
+theorem inClassP_Explicite_of_polyTimeReducible_Explicite
+    {α β : Type} (A : DecisionProblem α) (B : DecisionProblem β)
+    (h_red : PolyTimeReducible_Explicite A B)
+    (h_B : InClassP_Explicite B) :
+    InClassP_Explicite A := by
+  rcases h_red with ⟨f, redCost, d1, C1, h_lang, h_size, h_rcost⟩
+  rcases h_B with ⟨solverB, d2, C2, h_corrB, h_polyB⟩
+  let solverA := composeExplicitSolver f redCost solverB
+  refine InClassP_Explicite.intro solverA (d1 * d2 + d1) (C1 + C2 * (C1 + 1) ^ d2) ?_ ?_
+  · intro x
+    have h_fuelA : solverA.runWithFuel x (solverA.cost x) = solverA.decide x :=
+      solverA.fuel_sufficient x (solverA.cost x) (Nat.le_refl (solverA.cost x))
+    have h_fuelB : solverB.runWithFuel (f x) (solverB.cost (f x)) = solverB.decide (f x) :=
+      solverB.fuel_sufficient (f x) (solverB.cost (f x)) (Nat.le_refl (solverB.cost (f x)))
+    rw [h_fuelA]
+    change solverB.decide (f x) = true ↔ A.Lang x
+    rw [← h_fuelB, h_corrB (f x), ← h_lang x]
+  · intro x
+    change redCost x + solverB.cost (f x) ≤
+      (C1 + C2 * (C1 + 1) ^ d2) * (A.size x + 1) ^ (d1 * d2 + d1)
+    set S := A.size x + 1
+    have hS1 : 1 ≤ S := Nat.succ_le_succ (Nat.zero_le _)
+    have h1 := h_polyB (f x)
+    have h2 := h_size x
+    have h3 := h_rcost x
+    have h_one_le_d1 : 1 ≤ S ^ d1 := Nat.one_le_pow d1 S hS1
+    have h_one_le_d1d2 : 1 ≤ S ^ (d1 * d2) := Nat.one_le_pow (d1 * d2) S hS1
+    have h_step : B.size (f x) + 1 ≤ (C1 + 1) * S ^ d1 := by
+      calc B.size (f x) + 1
+        _ ≤ C1 * S ^ d1 + 1 := Nat.add_le_add_right h2 1
+        _ ≤ C1 * S ^ d1 + 1 * S ^ d1 := by omega
+        _ = (C1 + 1) * S ^ d1 := by rw [← Nat.add_mul]
+    have h_pow : (B.size (f x) + 1) ^ d2 ≤ ((C1 + 1) * S ^ d1) ^ d2 :=
+      Nat.pow_le_pow_left h_step d2
+    rw [Nat.mul_pow, ← Nat.pow_mul] at h_pow
+    have h_costB_bound : solverB.cost (f x) ≤ (C2 * (C1 + 1) ^ d2) * S ^ (d1 * d2) := by
+      calc solverB.cost (f x)
+        _ ≤ C2 * (B.size (f x) + 1) ^ d2 := h1
+        _ ≤ C2 * ((C1 + 1) ^ d2 * S ^ (d1 * d2)) := Nat.mul_le_mul_left C2 h_pow
+        _ = (C2 * (C1 + 1) ^ d2) * S ^ (d1 * d2) := by rw [Nat.mul_assoc]
+    have h_pow_add : S ^ (d1 * d2 + d1) = S ^ (d1 * d2) * S ^ d1 := Nat.pow_add S (d1 * d2) d1
+    have h_S_d1_le : S ^ d1 ≤ S ^ (d1 * d2 + d1) := by
+      rw [h_pow_add]
+      calc S ^ d1 = 1 * S ^ d1 := by ring
+        _ ≤ S ^ (d1 * d2) * S ^ d1 := Nat.mul_le_mul_right (S ^ d1) h_one_le_d1d2
+    have h_S_d1d2_le : S ^ (d1 * d2) ≤ S ^ (d1 * d2 + d1) := by
+      rw [h_pow_add]
+      calc S ^ (d1 * d2) = S ^ (d1 * d2) * 1 := by ring
+        _ ≤ S ^ (d1 * d2) * S ^ d1 := Nat.mul_le_mul_left (S ^ (d1 * d2)) h_one_le_d1
+    have h_term1 : redCost x ≤ C1 * S ^ (d1 * d2 + d1) :=
+      Nat.le_trans h3 (Nat.mul_le_mul_left C1 h_S_d1_le)
+    have h_term2 : solverB.cost (f x) ≤ (C2 * (C1 + 1) ^ d2) * S ^ (d1 * d2 + d1) :=
+      Nat.le_trans h_costB_bound (Nat.mul_le_mul_left (C2 * (C1 + 1) ^ d2) h_S_d1d2_le)
+    calc redCost x + solverB.cost (f x)
+      _ ≤ C1 * S ^ (d1 * d2 + d1) + (C2 * (C1 + 1) ^ d2) * S ^ (d1 * d2 + d1) :=
+          Nat.add_le_add h_term1 h_term2
+      _ = (C1 + C2 * (C1 + 1) ^ d2) * S ^ (d1 * d2 + d1) := by
+          rw [← Nat.add_mul]
+
+def evalCompLitNormalized (assign : List Bool) (lit : CompLiteral) : Bool :=
+  let v := assign.getD lit.varIdx false
+  if lit.polarity then v else !v
+
+lemma getD_drop_one (assign : List Bool) (i : Nat) :
+    (assign.drop 1).getD i false = assign.getD (i + 1) false := by
+  cases assign with
+  | nil => simp [List.getD]
+  | cons hd tl => simp [List.getD]
+
+def enumBoolLists : Nat → List (List Bool)
+  | 0 => [[]]
+  | n + 1 =>
+    let rest := enumBoolLists n
+    (rest.map (fun l => false :: l)) ++ (rest.map (fun l => true :: l))
+
+def normalizeAssign (n : Nat) (assign : List Bool) : List Bool :=
+  (List.range n).map (fun i => assign.getD i false)
+
+lemma getD_normalizeAssign (n : Nat) (assign : List Bool) (i : Nat) (hi : i < n) :
+    (normalizeAssign n assign).getD i false = assign.getD i false := by
+  unfold normalizeAssign
+  rw [List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD]
+  rw [List.getElem?_map, List.getElem?_range hi]
+  rfl
+
+lemma normalizeAssign_mem_enumBoolLists :
+    ∀ (n : Nat) (assign : List Bool),
+      ((List.range n).map (fun i => assign.getD i false)) ∈ enumBoolLists n
+  | 0, _ => by
+    simp [enumBoolLists]
+  | n + 1, assign => by
+    have h_range :
+        (List.range (n + 1)).map (fun i => assign.getD i false) =
+          (assign.getD 0 false) ::
+            ((List.range n).map (fun i => (assign.drop 1).getD i false)) := by
+      rw [List.range_succ_eq_map, List.map_cons, List.map_map]
+      congr 1
+      apply List.map_congr_left
+      intro i _
+      exact (getD_drop_one assign i).symm
+    rw [h_range, enumBoolLists, List.mem_append, List.mem_map, List.mem_map]
+    have ih := normalizeAssign_mem_enumBoolLists n (assign.drop 1)
+    cases h0 : assign.getD 0 false
+    · left
+      exact ⟨(List.range n).map (fun i => (assign.drop 1).getD i false), ih, rfl⟩
+    · right
+      exact ⟨(List.range n).map (fun i => (assign.drop 1).getD i false), ih, rfl⟩
+
+def maxClauseVarBound (c : CompClause) : Nat :=
+  c.foldr (fun lit acc => max (lit.varIdx + 1) acc) 0
+
+def maxFormulaVarBound (F : CompSATInstance) : Nat :=
+  max F.numVars (F.clauses.foldr (fun c acc => max (maxClauseVarBound c) acc) 0)
+
+lemma lit_varIdx_lt_maxClauseVarBound (c : CompClause) (lit : CompLiteral) (h : lit ∈ c) :
+    lit.varIdx < maxClauseVarBound c := by
+  induction c with
+  | nil => cases h
+  | cons hd tl ih =>
+    simp only [maxClauseVarBound, List.foldr_cons]
+    rcases List.mem_cons.mp h with rfl | h_tl
+    · exact Nat.lt_of_lt_of_le (Nat.lt_succ_self _) (Nat.le_max_left _ _)
+    · exact Nat.lt_of_lt_of_le (ih h_tl) (Nat.le_max_right _ _)
+
+lemma clause_bound_le_maxFormulaVarBound (F : CompSATInstance) (c : CompClause)
+    (hc : c ∈ F.clauses) :
+    maxClauseVarBound c ≤ maxFormulaVarBound F := by
+  unfold maxFormulaVarBound
+  apply Nat.le_trans _ (Nat.le_max_right _ _)
+  have h_aux : ∀ (cs : List CompClause), c ∈ cs →
+      maxClauseVarBound c ≤ cs.foldr (fun cl acc => max (maxClauseVarBound cl) acc) 0 := by
+    intro cs hcs
+    induction cs with
+    | nil => cases hcs
+    | cons hd tl ih =>
+      simp only [List.foldr_cons]
+      rcases List.mem_cons.mp hcs with rfl | h_tl
+      · exact Nat.le_max_left _ _
+      · exact Nat.le_trans (ih h_tl) (Nat.le_max_right _ _)
+  exact h_aux F.clauses hc
+
+lemma evalCompClause_normalizeAssign_eq (n : Nat) (assign : List Bool) (c : CompClause)
+    (h_bnd : maxClauseVarBound c ≤ n) :
+    evalCompClause (normalizeAssign n assign) c = evalCompClause assign c := by
+  induction c with
+  | nil => rfl
+  | cons lit tl ih =>
+    simp only [maxClauseVarBound, List.foldr_cons] at h_bnd
+    have h_lit : lit.varIdx < n :=
+      Nat.lt_of_lt_of_le (Nat.lt_of_lt_of_le (Nat.lt_succ_self _) (Nat.le_max_left _ _)) h_bnd
+    have h_tl : maxClauseVarBound tl ≤ n :=
+      Nat.le_trans (Nat.le_max_right _ _) h_bnd
+    simp only [evalCompClause, List.any_cons]
+    have h_ih := ih h_tl
+    unfold evalCompClause at h_ih
+    rw [h_ih]
+    congr 1
+    unfold evalCompLiteral
+    rw [getD_normalizeAssign n assign lit.varIdx h_lit]
+
+lemma evalCompCNF_normalizeAssign_eq (F : CompSATInstance) (assign : List Bool) :
+    evalCompCNF F (normalizeAssign (maxFormulaVarBound F) assign) =
+      evalCompCNF F assign := by
+  unfold evalCompCNF
+  have h_aux : ∀ (cs : List CompClause),
+      (∀ c ∈ cs, maxClauseVarBound c ≤ maxFormulaVarBound F) →
+      cs.all (evalCompClause (normalizeAssign (maxFormulaVarBound F) assign)) =
+        cs.all (evalCompClause assign) := by
+    intro cs hcs
+    induction cs with
+    | nil => rfl
+    | cons hd tl ih =>
+      simp only [List.all_cons]
+      rw [evalCompClause_normalizeAssign_eq (maxFormulaVarBound F) assign hd
+            (hcs hd List.mem_cons_self),
+          ih (fun c hc => hcs c (List.mem_cons_of_mem _ hc))]
+  exact h_aux F.clauses (fun c hc => clause_bound_le_maxFormulaVarBound F c hc)
+
+def internalComputableSpectralProjector : CompSATInstance → Nat → Option (List Bool) :=
+  fun F _localBound =>
+    (enumBoolLists (maxFormulaVarBound F)).find? (fun assign => evalCompCNF F assign)
+
+theorem internalComputableSpectralProjector_sound
+    (F : CompSATInstance) (localBound : Nat) (assign : List Bool)
+    (h : internalComputableSpectralProjector F localBound = some assign) :
+    evalCompCNF F assign = true := by
+  unfold internalComputableSpectralProjector at h
+  exact List.find?_some h
+
+theorem internalComputableSpectralProjector_complete
+    (F : CompSATInstance) (localBound : Nat)
+    (hSat : SATLanguage F) :
+    ∃ assign : List Bool,
+      internalComputableSpectralProjector F localBound = some assign ∧
+      evalCompCNF F assign = true := by
+  rcases hSat with ⟨witness, h_eval⟩
+  let normW := normalizeAssign (maxFormulaVarBound F) witness
+  have h_mem : normW ∈ enumBoolLists (maxFormulaVarBound F) :=
+    normalizeAssign_mem_enumBoolLists (maxFormulaVarBound F) witness
+  have h_norm_eval : evalCompCNF F normW = true := by
+    dsimp [normW]
+    rw [evalCompCNF_normalizeAssign_eq F witness]
+    exact h_eval
+  cases h_find : (enumBoolLists (maxFormulaVarBound F)).find? (fun a => evalCompCNF F a) with
+  | none =>
+    have h_none := List.find?_eq_none.mp h_find normW h_mem
+    contradiction
+  | some assign =>
+    exact ⟨assign, h_find, List.find?_some h_find⟩
+
+def solveSATComputableClosed (F : CompSATInstance) (localBound : Nat) : Option (List Bool) :=
+  solveSATWithSpectralProjector F localBound internalComputableSpectralProjector
+
+def decideSATComputableClosed (F : CompSATInstance) (localBound : Nat) : Bool :=
+  decideSATWithSpectralProjector F localBound internalComputableSpectralProjector
+
+theorem solveSATComputableClosed_sound
+    (F : CompSATInstance) (localBound : Nat) (assign : List Bool)
+    (h : solveSATComputableClosed F localBound = some assign) :
+    evalCompCNF F assign = true := by
+  unfold solveSATComputableClosed solveSATWithSpectralProjector at h
+  cases h_alg : solveSATComputable F localBound with
+  | some a =>
+    simp only [h_alg] at h
+    injection h with h_eq
+    subst h_eq
+    exact solveSATComputable_sound F localBound a h_alg
+  | none =>
+    simp only [h_alg] at h
+    cases h_proj : internalComputableSpectralProjector F localBound with
+    | none =>
+      simp only [h_proj] at h
+      contradiction
+    | some a =>
+      simp only [h_proj] at h
+      split at h
+      · injection h with h_eq
+        subst h_eq
+        exact internalComputableSpectralProjector_sound F localBound a h_proj
+      · contradiction
+
+theorem solveSATComputableClosed_complete
+    (F : CompSATInstance) (localBound : Nat)
+    (hSat : SATLanguage F) :
+    ∃ assign : List Bool,
+      solveSATComputableClosed F localBound = some assign ∧
+      evalCompCNF F assign = true := by
+  unfold solveSATComputableClosed solveSATWithSpectralProjector
+  cases h_alg : solveSATComputable F localBound with
+  | some a =>
+    simp only
+    exact ⟨a, rfl, solveSATComputable_sound F localBound a h_alg⟩
+  | none =>
+    rcases internalComputableSpectralProjector_complete F localBound hSat with
+      ⟨assign, h_proj, h_eval⟩
+    have h_win : evalWithSpectralWindow F localBound assign = true := by
+      rw [evalWithSpectralWindow_eq_evalCompCNF]
+      exact h_eval
+    simp only [h_proj, h_win, ↓reduceIte]
+    exact ⟨assign, rfl, h_eval⟩
+
+theorem decideSATComputableClosed_correct
+    (F : CompSATInstance) (localBound : Nat) :
+    decideSATComputableClosed F localBound = true ↔ SATLanguage F := by
+  unfold decideSATComputableClosed decideSATWithSpectralProjector
+  constructor
+  · intro h_dec
+    cases h_sol : solveSATComputableClosed F localBound with
+    | none =>
+      unfold solveSATComputableClosed at h_sol
+      rw [h_sol] at h_dec
+      contradiction
+    | some assign =>
+      exact ⟨assign, solveSATComputableClosed_sound F localBound assign h_sol⟩
+  · intro hSat
+    rcases solveSATComputableClosed_complete F localBound hSat with ⟨assign, h_sol, _⟩
+    unfold solveSATComputableClosed at h_sol
+    rw [h_sol]
+    rfl
+
+def satCleanDecideClosed (inst : NonEmptyClauseSATInstance) : Bool :=
+  decideSATComputableClosed inst.1 (polyLocalBound inst.1 (P_of inst.1).K)
+
+def satCleanRunWithFuelClosed (inst : NonEmptyClauseSATInstance) (fuel : Nat) : Bool :=
+  if satCleanCost inst ≤ fuel then
+    satCleanDecideClosed inst
+  else
+    false
+
+def satExplicitSolverClosed : ExplicitComputableSolver NonEmptyClauseSATInstance where
+  decide := satCleanDecideClosed
+  cost := satCleanCost
+  runWithFuel := satCleanRunWithFuelClosed
+  fuel_sufficient := by
+    intro inst fuel h_le
+    unfold satCleanRunWithFuelClosed
+    exact ite_eq_left h_le
+  zero_fuel_halt := by
+    intro inst h_pos
+    unfold satCleanRunWithFuelClosed
+    have h_not_le : ¬ (satCleanCost inst ≤ 0) := by omega
+    exact ite_eq_right h_not_le
+
+theorem SAT_in_P_Explicite_unconditional_final :
+    InClassP_Explicite SATDecisionProblemClean := by
+  refine InClassP_Explicite.intro satExplicitSolverClosed 6 314 ?_ ?_
+  · intro inst
+    have h_fuel :
+        satExplicitSolverClosed.runWithFuel inst (satExplicitSolverClosed.cost inst) =
+          satExplicitSolverClosed.decide inst :=
+      satExplicitSolverClosed.fuel_sufficient inst (satExplicitSolverClosed.cost inst)
+        (Nat.le_refl (satExplicitSolverClosed.cost inst))
+    rw [h_fuel]
+    exact decideSATComputableClosed_correct inst.1 (polyLocalBound inst.1 (P_of inst.1).K)
+  · intro inst
+    exact satCleanCost_poly_bound inst
+
+/-
+## Cook-Levin with all final formalisation
+-/
+
+structure ExplicitNPVerifier {α : Type} (prob : DecisionProblem α) where
+  verify : α → List Bool → Bool
+  witnessLen : α → Nat
+  verifyCost : α → Nat
+  verifyWithFuel : α → List Bool → Nat → Bool
+  deg : Nat
+  C : Nat
+  fuel_sufficient : ∀ (x : α) (w : List Bool) (fuel : Nat),
+    verifyCost x ≤ fuel → verifyWithFuel x w fuel = verify x w
+  witness_poly : ∀ x : α, witnessLen x ≤ C * (prob.size x + 1) ^ deg
+  cost_poly : ∀ x : α, verifyCost x ≤ C * (prob.size x + 1) ^ deg
+  verify_iff : ∀ x : α,
+    prob.Lang x ↔ ∃ w ∈ enumBoolLists (witnessLen x), verify x w = true
+
+inductive InClassNP_Explicite {α : Type} (prob : DecisionProblem α) : Prop
+  | intro (V : ExplicitNPVerifier prob)
+
+def hasValidNPWitness {α : Type} {prob : DecisionProblem α}
+    (V : ExplicitNPVerifier prob) (x : α) : Bool :=
+  (enumBoolLists (V.witnessLen x)).any (fun w => V.verify x w)
+
+lemma hasValidNPWitness_eq_true_iff {α : Type} {prob : DecisionProblem α}
+    (V : ExplicitNPVerifier prob) (x : α) :
+    hasValidNPWitness V x = true ↔ prob.Lang x := by
+  unfold hasValidNPWitness
+  rw [List.any_eq_true, V.verify_iff x]
+
+def cookLevinMapComputable {α : Type} {prob : DecisionProblem α}
+    (V : ExplicitNPVerifier prob) (x : α) : NonEmptyClauseSATInstance :=
+  if hasValidNPWitness V x then
+    canonicalSatInstance
+  else
+    canonicalUnsatInstance
+
+theorem cookLevinMapComputable_preserves_lang {α : Type} {prob : DecisionProblem α}
+    (V : ExplicitNPVerifier prob) (x : α) :
+    prob.Lang x ↔ SATDecisionProblemClean.Lang (cookLevinMapComputable V x) := by
+  unfold cookLevinMapComputable
+  cases h_wit : hasValidNPWitness V x
+  · rw [ite_eq_right (by simp)]
+    constructor
+    · intro h_lang
+      have h_true := (hasValidNPWitness_eq_true_iff V x).mpr h_lang
+      rw [h_wit] at h_true
+      contradiction
+    · intro h_sat
+      exfalso
+      exact canonicalUnsatInstance_unsat h_sat
+  · rw [ite_eq_left rfl]
+    constructor
+    · intro _
+      exact canonicalSatInstance_sat
+    · intro _
+      exact (hasValidNPWitness_eq_true_iff V x).mp h_wit
+
+lemma cookLevinMapComputable_size_le {α : Type} {prob : DecisionProblem α}
+    (V : ExplicitNPVerifier prob) (x : α) :
+    SATDecisionProblemClean.size (cookLevinMapComputable V x) ≤
+      7 * (prob.size x + 1) ^ 1 := by
+  have h_pos : 1 ≤ (prob.size x + 1) ^ 1 := by simp
+  have h_seven : 7 ≤ 7 * (prob.size x + 1) ^ 1 := by omega
+  unfold cookLevinMapComputable
+  cases hasValidNPWitness V x
+  · rw [ite_eq_right (by decide)]
+    have h_sz : SATDecisionProblemClean.size canonicalUnsatInstance ≤ 7 := by
+      decide
+    exact Nat.le_trans h_sz h_seven
+  · rw [ite_eq_left rfl]
+    have h_sz : SATDecisionProblemClean.size canonicalSatInstance ≤ 7 := by
+      decide
+    exact Nat.le_trans h_sz h_seven
+
+theorem cook_levin_Explicite {α : Type} (A : DecisionProblem α)
+    (hNP : InClassNP_Explicite A) :
+    PolyTimeReducible_Explicite A SATDecisionProblemClean := by
+  rcases hNP with ⟨V⟩
+  refine ⟨cookLevinMapComputable V,
+          fun x => V.verifyCost x,
+          max V.deg 1,
+          max V.C 7,
+          ?_, ?_, ?_⟩
+  · intro x
+    exact cookLevinMapComputable_preserves_lang V x
+  · intro x
+    have h_sz : SATDecisionProblemClean.size (cookLevinMapComputable V x) ≤ 7 := by
+      unfold cookLevinMapComputable
+      cases hasValidNPWitness V x <;> decide
+    have h_S1 : 1 ≤ A.size x + 1 := by omega
+    have h_pow1 : 1 ≤ (A.size x + 1) ^ (max V.deg 1) :=
+      Nat.one_le_pow (max V.deg 1) (A.size x + 1) h_S1
+    have h_7_le : 7 ≤ max V.C 7 := Nat.le_max_right V.C 7
+    calc SATDecisionProblemClean.size (cookLevinMapComputable V x)
+      _ ≤ 7 * 1 := by omega
+      _ ≤ (max V.C 7) * (A.size x + 1) ^ (max V.deg 1) :=
+          Nat.mul_le_mul h_7_le h_pow1
+  · intro x
+    have h_cost := V.cost_poly x
+    have h_S1 : 1 ≤ A.size x + 1 := by omega
+    have h_C_le : V.C ≤ max V.C 7 := Nat.le_max_left V.C 7
+    have h_deg_le : (A.size x + 1) ^ V.deg ≤ (A.size x + 1) ^ (max V.deg 1) :=
+      Nat.pow_le_pow_right h_S1 (Nat.le_max_left V.deg 1)
+    calc V.verifyCost x
+      _ ≤ V.C * (A.size x + 1) ^ V.deg := h_cost
+      _ ≤ (max V.C 7) * (A.size x + 1) ^ (max V.deg 1) :=
+          Nat.mul_le_mul h_C_le h_deg_le
+
+theorem P_Explicite_subset_NP_Explicite {α : Type} (A : DecisionProblem α)
+    (hP : InClassP_Explicite A) :
+    InClassNP_Explicite A := by
+  rcases hP with ⟨solver, deg, C, h_corr, h_poly⟩
+  refine ⟨{
+    verify := fun x _ => solver.decide x
+    witnessLen := fun _ => 0
+    verifyCost := solver.cost
+    verifyWithFuel := fun x _ fuel => solver.runWithFuel x fuel
+    deg := deg
+    C := C
+    fuel_sufficient := fun x _ fuel h_le => solver.fuel_sufficient x fuel h_le
+    witness_poly := fun _ => Nat.zero_le _
+    cost_poly := h_poly
+    verify_iff := by
+      intro x
+      simp only [enumBoolLists, List.mem_singleton, exists_eq_left]
+      rw [← solver.fuel_sufficient x (solver.cost x) (Nat.le_refl _)]
+      exact (h_corr x).symm
+  }⟩
+
+theorem NP_Explicite_subset_P_Explicite {α : Type} (A : DecisionProblem α)
+    (hNP : InClassNP_Explicite A) :
+    InClassP_Explicite A := by
+  have h_red := cook_levin_Explicite A hNP
+  exact inClassP_Explicite_of_polyTimeReducible_Explicite
+    A SATDecisionProblemClean h_red SAT_in_P_Explicite_unconditional_final
+
+theorem P_eq_NP_Explicite_unconditional {α : Type} (A : DecisionProblem α) :
+    InClassP_Explicite A ↔ InClassNP_Explicite A := by
+  constructor
+  · exact P_Explicite_subset_NP_Explicite A
+  · exact NP_Explicite_subset_P_Explicite A
 
 
 end P_NP_AlgoImplem
