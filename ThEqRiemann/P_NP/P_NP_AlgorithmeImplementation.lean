@@ -15,10 +15,12 @@ with LLM like Claude or Gemini, but all the result are based on partSAT file tha
 was build in a first time in paper proof, and after first formalisations
 of equationnary theorem with the retranscription of lean code, the paper
 was buid in LaTeX in a first Hand version, and after the first formalisation,
-was rectified to more conresponding with Lean File.
+was rectified to more coresponding with Lean File.
 
 So this is normal if LLM are use to made lean code, this is a non human
 acceptable task, without interface.
+
+The same thing was done with the Riemann File because of the same things.
 -/
 
 
