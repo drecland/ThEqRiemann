@@ -5156,10 +5156,725 @@ theorem operatorTSpectralCapture_of_familyWitness
 
 
 
+/-
+## Cook Levin - Formalisation that are more accurate
+-/
+
+inductive Gate where
+  | input : Nat → Gate
+  | witness : Nat → Gate
+  | const : Bool → Gate
+  | not : Nat → Gate
+  | and : Nat → Nat → Gate
+  | or : Nat → Nat → Gate
+  deriving Repr, DecidableEq
+
+structure BoolCircuit where
+  gates : List Gate
+  output : Nat
+  deriving Repr
+
+def Gate.eval (x w vals : List Bool) : Gate → Bool
+  | .input i => x.getD i false
+  | .witness j => w.getD j false
+  | .const b => b
+  | .not a => !(vals.getD a false)
+  | .and a b => vals.getD a false && vals.getD b false
+  | .or a b => vals.getD a false || vals.getD b false
+
+def BoolCircuit.evalWires (C : BoolCircuit) (x w : List Bool) : List Bool :=
+  C.gates.foldl (fun vals g => vals ++ [g.eval x w vals]) []
+
+def BoolCircuit.eval (C : BoolCircuit) (x w : List Bool) : Bool :=
+  (C.evalWires x w).getD C.output false
+
+def Gate.refsBelow (k : Nat) : Gate → Prop
+  | .not a => a < k
+  | .and a b => a < k ∧ b < k
+  | .or a b => a < k ∧ b < k
+  | _ => True
+
+def BoolCircuit.WellFormed (C : BoolCircuit) (nWit : Nat) : Prop :=
+  (∀ k (h : k < C.gates.length), (C.gates.get ⟨k, h⟩).refsBelow k) ∧
+  (∀ k (h : k < C.gates.length), ∀ j, C.gates.get ⟨k, h⟩ = .witness j → j < nWit) ∧
+  C.output < C.gates.length
+
+
+structure CircuitNPVerifier {α : Type} (prob : DecisionProblem α) where
+  encode : α → List Bool
+  witnessLen : α → Nat
+  circuit : α → BoolCircuit
+  deg : Nat
+  C : Nat
+  wf : ∀ x : α, (circuit x).WellFormed (witnessLen x)
+  witness_poly : ∀ x : α, witnessLen x ≤ C * (prob.size x + 1) ^ deg
+  circuit_poly : ∀ x : α, (circuit x).gates.length ≤ C * (prob.size x + 1) ^ deg
+  verify_iff : ∀ x : α,
+    prob.Lang x ↔ ∃ w : List Bool, w.length = witnessLen x ∧ (circuit x).eval (encode x) w = true
+
+inductive InClassNP_Circuit {α : Type} (prob : DecisionProblem α) : Prop
+  | intro (V : CircuitNPVerifier prob)
+
+def tLit (v : Nat) (pol : Bool) : CompLiteral := ⟨v, pol⟩
+
+def gateClauses (x : List Bool) (m k : Nat) : Gate → List CompClause
+  | .input i => [[tLit (m + k) (x.getD i false)]]
+  | .const b => [[tLit (m + k) b]]
+  | .witness j =>
+      [[tLit (m + k) false, tLit j true], [tLit (m + k) true, tLit j false]]
+  | .not a =>
+      [[tLit (m + k) false, tLit (m + a) false], [tLit (m + k) true, tLit (m + a) true]]
+  | .and a b =>
+      [[tLit (m + k) false, tLit (m + a) true],
+       [tLit (m + k) false, tLit (m + b) true],
+       [tLit (m + k) true, tLit (m + a) false, tLit (m + b) false]]
+  | .or a b =>
+      [[tLit (m + k) true, tLit (m + a) false],
+       [tLit (m + k) true, tLit (m + b) false],
+       [tLit (m + k) false, tLit (m + a) true, tLit (m + b) true]]
+
+def tseitinClauses (C : BoolCircuit) (x : List Bool) (m : Nat) : List CompClause :=
+  ((List.range C.gates.length).zip C.gates).flatMap
+    (fun p => gateClauses x m p.1 p.2) ++ [[tLit (m + C.output) true]]
+
+def tseitinCNF (C : BoolCircuit) (x : List Bool) (m : Nat) : CompSATInstance where
+  numVars := m + C.gates.length
+  baseQ := 2
+  clauses := tseitinClauses C x m
+
+lemma tseitinClauses_nonempty (C : BoolCircuit) (x : List Bool) (m : Nat) :
+    ∀ c ∈ tseitinClauses C x m, 0 < c.length := by
+  intro c hc
+  simp only [tseitinClauses, List.mem_append, List.mem_flatMap, List.mem_singleton] at hc
+  rcases hc with ⟨⟨k, g⟩, _, hg⟩ | rfl
+  · cases g with
+    | input a =>
+        simp only [gateClauses, List.mem_singleton] at hg
+        subst hg
+        simp
+    | witness a =>
+        simp only [gateClauses, List.mem_cons, List.not_mem_nil, or_false] at hg
+        rcases hg with rfl | rfl <;> simp
+    | const b =>
+        simp only [gateClauses, List.mem_singleton] at hg
+        subst hg
+        simp
+    | not a =>
+        simp only [gateClauses, List.mem_cons, List.not_mem_nil, or_false] at hg
+        rcases hg with rfl | rfl <;> simp
+    | and a b =>
+        simp only [gateClauses, List.mem_cons, List.not_mem_nil, or_false] at hg
+        rcases hg with rfl | rfl | rfl <;> simp
+    | or a b =>
+        simp only [gateClauses, List.mem_cons, List.not_mem_nil, or_false] at hg
+        rcases hg with rfl | rfl | rfl <;> simp
+  · simp
+
+def cookLevinTseitin {α : Type} {prob : DecisionProblem α}
+    (V : CircuitNPVerifier prob) (x : α) : NonEmptyClauseSATInstance :=
+  ⟨tseitinCNF (V.circuit x) (V.encode x) (V.witnessLen x),
+   tseitinClauses_nonempty _ _ _⟩
+
+lemma foldl_wires_length (x w : List Bool) :
+    ∀ (gs : List Gate) (acc : List Bool),
+      (gs.foldl (fun vals g => vals ++ [g.eval x w vals]) acc).length = acc.length + gs.length
+  | [], acc => by simp
+  | g :: gs, acc => by
+      rw [List.foldl_cons, foldl_wires_length x w gs]
+      simp
+      omega
+
+lemma foldl_wires_prefix (x w : List Bool) :
+    ∀ (gs : List Gate) (acc : List Bool),
+      acc <+: gs.foldl (fun vals g => vals ++ [g.eval x w vals]) acc
+  | [], acc => List.prefix_refl acc
+  | _ :: gs, acc => (List.prefix_append acc _).trans (foldl_wires_prefix x w gs _)
+
+lemma foldl_wires_getD (x w : List Bool) :
+    ∀ (gs : List Gate) (acc : List Bool) (k : Nat) (hk : k < gs.length),
+      (gs.foldl (fun vals g => vals ++ [g.eval x w vals]) acc).getD (acc.length + k) false =
+        (gs[k]).eval x w
+          ((gs.foldl (fun vals g => vals ++ [g.eval x w vals]) acc).take (acc.length + k))
+  | [], _, _, hk => by simp at hk
+  | g :: gs, acc, 0, _ => by
+      rw [List.foldl_cons]
+      obtain ⟨t, ht⟩ := foldl_wires_prefix x w gs (acc ++ [g.eval x w acc])
+      rw [← ht]
+      simp [List.getD_eq_getElem?_getD, List.append_assoc]
+  | g :: gs, acc, k + 1, hk => by
+      rw [List.foldl_cons]
+      have hk' : k < gs.length := by simpa using hk
+      have h := foldl_wires_getD x w gs (acc ++ [g.eval x w acc]) k hk'
+      have hidx : acc.length + (k + 1) = (acc ++ [g.eval x w acc]).length + k := by simp; omega
+      rw [hidx, h]
+      simp
+
+lemma evalWires_length (C : BoolCircuit) (x w : List Bool) :
+    (C.evalWires x w).length = C.gates.length := by
+  simpa [BoolCircuit.evalWires] using foldl_wires_length x w C.gates []
+
+lemma getD_take_of_lt (L : List Bool) {a k : Nat} (h : a < k) :
+    (L.take k).getD a false = L.getD a false := by
+  simp [List.getD_eq_getElem?_getD, h]
+
+lemma Gate.eval_take_of_refsBelow (x w L : List Bool) (k : Nat) (g : Gate)
+    (hg : g.refsBelow k) : g.eval x w (L.take k) = g.eval x w L := by
+  cases g with
+  | input i => rfl
+  | witness j => rfl
+  | const b => rfl
+  | not a =>
+      simp only [Gate.refsBelow] at hg
+      simp [Gate.eval, List.getD_eq_getElem?_getD, hg]
+  | and a b =>
+      simp only [Gate.refsBelow] at hg
+      obtain ⟨ha, hb⟩ := hg
+      simp [Gate.eval, List.getD_eq_getElem?_getD, ha, hb]
+  | or a b =>
+      simp only [Gate.refsBelow] at hg
+      obtain ⟨ha, hb⟩ := hg
+      simp [Gate.eval, List.getD_eq_getElem?_getD, ha, hb]
+
+lemma evalWires_getD (C : BoolCircuit) (x w : List Bool) (m : Nat) (hwf : C.WellFormed m)
+    (k : Nat) (hk : k < C.gates.length) :
+    (C.evalWires x w).getD k false = (C.gates[k]).eval x w (C.evalWires x w) := by
+  have h := foldl_wires_getD x w C.gates [] k hk
+  simp only [List.length_nil, Nat.zero_add] at h
+  rw [BoolCircuit.evalWires, h, Gate.eval_take_of_refsBelow]
+  simpa using hwf.1 k hk
+
+lemma mem_zip_range {L : List Gate} {k : Nat} {g : Gate}
+    (h : (k, g) ∈ (List.range L.length).zip L) : ∃ hk : k < L.length, L[k] = g := by
+  rw [List.mem_iff_getElem] at h
+  obtain ⟨i, hi, he⟩ := h
+  simp only [List.getElem_zip, List.getElem_range, Prod.mk.injEq] at he
+  simp only [List.length_zip, List.length_range, min_self] at hi
+  obtain ⟨rfl, rfl⟩ := he
+  exact ⟨hi, rfl⟩
+
+lemma gateClauses_mem_tseitin (C : BoolCircuit) (x : List Bool) (m k : Nat)
+    (hk : k < C.gates.length) {c : CompClause} (hc : c ∈ gateClauses x m k C.gates[k]) :
+    c ∈ tseitinClauses C x m := by
+  refine List.mem_append_left _ (List.mem_flatMap.2 ⟨(k, C.gates[k]), ?_, hc⟩)
+  rw [List.mem_iff_getElem]
+  exact ⟨k, by simpa using hk, by simp [List.getElem_zip]⟩
+
+lemma output_mem_tseitin (C : BoolCircuit) (x : List Bool) (m : Nat) :
+    [tLit (m + C.output) true] ∈ tseitinClauses C x m := by
+  simp [tseitinClauses]
+
+lemma evalCompCNF_iff (F : CompSATInstance) (σ : List Bool) :
+    evalCompCNF F σ = true ↔ ∀ c ∈ F.clauses, evalCompClause σ c = true := by
+  simp [evalCompCNF, List.all_eq_true]
+
+lemma evalCompLiteral_gate (w W : List Bool) (m k : Nat) (pol : Bool)
+    (hσW : ∀ k, (w ++ W).getD (m + k) false = W.getD k false) :
+    evalCompLiteral (w ++ W) (tLit (m + k) pol) =
+      (if pol then W.getD k false else !(W.getD k false)) := by
+  unfold evalCompLiteral tLit
+  simp only
+  rw [hσW k]
+
+lemma evalCompLiteral_wit (w W : List Bool) (m j : Nat) (pol : Bool) (hj : j < m)
+    (hw : w.length = m) :
+    evalCompLiteral (w ++ W) (tLit j pol) =
+      (if pol then w.getD j false else !(w.getD j false)) := by
+  unfold evalCompLiteral tLit
+  simp only
+  have : (w ++ W).getD j false = w.getD j false := by
+    simp [List.getD_eq_getElem?_getD, List.getElem?_append_left, hw, hj]
+  rw [this]
+
+lemma evalCompClause_cons (assign : List Bool) (l : CompLiteral) (c : CompClause) :
+    evalCompClause assign (l :: c) = (evalCompLiteral assign l || evalCompClause assign c) := by
+  simp [evalCompClause, List.any_cons]
+
+lemma evalCompClause_nil (assign : List Bool) : evalCompClause assign [] = false := by
+  simp [evalCompClause]
 
 
 
+theorem tseitin_sound (C : BoolCircuit) (x : List Bool) (m : Nat) (hwf : C.WellFormed m)
+    (w : List Bool) (hw : w.length = m) (hOut : C.eval x w = true) :
+    evalCompCNF (tseitinCNF C x m) (w ++ C.evalWires x w) = true := by
+  set W := C.evalWires x w with hW
+  have hL : W.length = C.gates.length := evalWires_length C x w
+  have hσW : ∀ k, (w ++ W).getD (m + k) false = W.getD k false := by
+    intro k
+    simp [List.getD_eq_getElem?_getD, List.getElem?_append_right, hw]
+  have hlit := fun k pol => evalCompLiteral_gate w W m k pol hσW
+  have hwitl := fun j pol (hj : j < m) => evalCompLiteral_wit w W m j pol hj hw
+  rw [evalCompCNF_iff]
+  intro c hc
+  simp only [tseitinCNF, tseitinClauses, List.mem_append, List.mem_flatMap,
+    List.mem_singleton] at hc
+  rcases hc with ⟨⟨k, g⟩, hmem, hcg⟩ | rfl
+  · obtain ⟨hk, hgk⟩ := mem_zip_range hmem
+    have hv : W.getD k false = g.eval x w W := by
+      rw [hgk.symm]; exact evalWires_getD C x w m hwf k hk
+    have hwit : ∀ j, g = Gate.witness j → j < m := by
+      intro j hj; subst hgk; exact hwf.2.1 k hk j (by simpa using hj)
+    clear hmem hgk
+    cases g with
+    | input i =>
+        simp only [gateClauses, List.mem_singleton] at hcg
+        subst hcg
+        simp only [evalCompClause_cons, evalCompClause_nil, hlit, Bool.or_false]
+        simp only [Gate.eval] at hv
+        rw [hv]
+        cases x.getD i false <;> rfl
+    | const b =>
+        simp only [gateClauses, List.mem_singleton] at hcg
+        subst hcg
+        simp only [evalCompClause_cons, evalCompClause_nil, hlit, Bool.or_false]
+        simp only [Gate.eval] at hv
+        rw [hv]
+        cases b <;> rfl
+    | witness j =>
+        have hj := hwit j rfl
+        simp only [gateClauses, List.mem_cons, List.not_mem_nil,
+          or_false] at hcg
+        simp only [Gate.eval] at hv
+        rcases hcg with rfl | rfl <;>
+          simp only [evalCompClause_cons, evalCompClause_nil, hlit, hwitl j _ hj,
+            Bool.or_false, hv] <;>
+          cases w.getD j false <;> rfl
+    | not a =>
+        simp only [gateClauses, List.mem_cons, List.not_mem_nil,
+          or_false] at hcg
+        simp only [Gate.eval] at hv
+        rcases hcg with rfl | rfl <;>
+          simp only [evalCompClause_cons, evalCompClause_nil, hlit, Bool.or_false, hv] <;>
+          cases W.getD a false <;> rfl
+    | and a b =>
+        simp only [gateClauses, List.mem_cons, List.not_mem_nil,
+          or_false] at hcg
+        simp only [Gate.eval] at hv
+        rcases hcg with rfl | rfl | rfl <;>
+          simp only [evalCompClause_cons, evalCompClause_nil, hlit, Bool.or_false, hv] <;>
+          cases W.getD a false <;> cases W.getD b false <;> rfl
+    | or a b =>
+        simp only [gateClauses, List.mem_cons, List.not_mem_nil,
+          or_false] at hcg
+        simp only [Gate.eval] at hv
+        rcases hcg with rfl | rfl | rfl <;>
+          simp only [evalCompClause_cons, evalCompClause_nil, hlit, Bool.or_false, hv] <;>
+          cases W.getD a false <;> cases W.getD b false <;> rfl
+  · simp only [evalCompClause_cons, evalCompClause_nil, hlit, Bool.or_false]
+    have : C.eval x w = W.getD C.output false := rfl
+    rw [← this]; exact hOut
 
+lemma evalCompLiteral_tLit (σ : List Bool) (v : Nat) (pol : Bool) :
+    evalCompLiteral σ (tLit v pol) = (if pol then σ.getD v false else !(σ.getD v false)) := by
+  rfl
 
+lemma evalCompClause_two (σ : List Bool) (l1 l2 : CompLiteral) :
+    evalCompClause σ [l1, l2] = (evalCompLiteral σ l1 || evalCompLiteral σ l2) := by
+  simp [evalCompClause, List.any_cons]
+
+lemma evalCompClause_three (σ : List Bool) (l1 l2 l3 : CompLiteral) :
+    evalCompClause σ [l1, l2, l3] =
+      (evalCompLiteral σ l1 || evalCompLiteral σ l2 || evalCompLiteral σ l3) := by
+  simp [evalCompClause, List.any_cons, Bool.or_assoc]
+
+lemma evalCompClause_one (σ : List Bool) (l1 : CompLiteral) :
+    evalCompClause σ [l1] = evalCompLiteral σ l1 := by
+  simp [evalCompClause]
+
+theorem tseitin_complete (C : BoolCircuit) (x : List Bool) (m : Nat) (hwf : C.WellFormed m)
+    (σ : List Bool) (hσ : evalCompCNF (tseitinCNF C x m) σ = true) :
+    C.eval x ((List.range m).map (fun j => σ.getD j false)) = true := by
+  set w' := (List.range m).map (fun j => σ.getD j false) with hw'
+  have hsat : ∀ c ∈ tseitinClauses C x m, evalCompClause σ c = true :=
+    (evalCompCNF_iff _ _).1 hσ
+  have hw'get : ∀ j, j < m → w'.getD j false = σ.getD j false := by
+    intro j hj
+    simp [hw', List.getD_eq_getElem?_getD, hj]
+  have key : ∀ k, k < C.gates.length →
+      (C.evalWires x w').getD k false = σ.getD (m + k) false := by
+    intro k
+    induction k using Nat.strong_induction_on with
+    | _ k ih =>
+      intro hk
+      have hv := evalWires_getD C x w' m hwf k hk
+      have hcl : ∀ c ∈ gateClauses x m k C.gates[k], evalCompClause σ c = true :=
+        fun c hc => hsat c (gateClauses_mem_tseitin C x m k hk hc)
+      have hrefs := hwf.1 k hk
+      have hwit := hwf.2.1 k hk
+      simp only [List.get_eq_getElem] at hrefs hwit
+      rw [hv]
+      generalize C.gates[k] = g at hcl hrefs hwit ⊢
+      cases g with
+      | input i =>
+          have h1 := hcl [tLit (m + k) (x.getD i false)] (by simp [gateClauses])
+          rw [evalCompClause_one, evalCompLiteral_tLit] at h1
+          simp only [Gate.eval]
+          cases hx : x.getD i false <;> rw [hx] at h1 <;> simp at h1 <;> simp [h1]
+      | const b =>
+          have h1 := hcl [tLit (m + k) b] (by simp [gateClauses])
+          rw [evalCompClause_one, evalCompLiteral_tLit] at h1
+          simp only [Gate.eval]
+          cases b <;> simp at h1 <;> simp [h1]
+      | witness j =>
+          have hj := hwit j rfl
+          have h1 := hcl [tLit (m + k) false, tLit j true] (by simp [gateClauses])
+          have h2 := hcl [tLit (m + k) true, tLit j false] (by simp [gateClauses])
+          rw [evalCompClause_two, evalCompLiteral_tLit, evalCompLiteral_tLit] at h1 h2
+          simp only [Gate.eval]
+          rw [hw'get j hj]
+          generalize σ.getD j false = vj at h1 h2 ⊢
+          generalize σ.getD (m + k) false = vk at h1 h2 ⊢
+          cases vj <;> cases vk <;> simp_all
+      | not a =>
+          simp only [Gate.refsBelow] at hrefs
+          have ha := ih a hrefs (by omega)
+          have h1 := hcl [tLit (m + k) false, tLit (m + a) false] (by simp [gateClauses])
+          have h2 := hcl [tLit (m + k) true, tLit (m + a) true] (by simp [gateClauses])
+          rw [evalCompClause_two, evalCompLiteral_tLit, evalCompLiteral_tLit] at h1 h2
+          simp only [Gate.eval]
+          rw [ha]
+          generalize σ.getD (m + a) false = va at h1 h2 ⊢
+          generalize σ.getD (m + k) false = vk at h1 h2 ⊢
+          cases va <;> cases vk <;> simp_all
+      | and a b =>
+          simp only [Gate.refsBelow] at hrefs
+          obtain ⟨hra, hrb⟩ := hrefs
+          have ha := ih a hra (by omega)
+          have hb := ih b hrb (by omega)
+          have h1 := hcl [tLit (m + k) false, tLit (m + a) true] (by simp [gateClauses])
+          have h2 := hcl [tLit (m + k) false, tLit (m + b) true] (by simp [gateClauses])
+          have h3 := hcl [tLit (m + k) true, tLit (m + a) false, tLit (m + b) false]
+            (by simp [gateClauses])
+          rw [evalCompClause_two, evalCompLiteral_tLit, evalCompLiteral_tLit] at h1 h2
+          rw [evalCompClause_three, evalCompLiteral_tLit, evalCompLiteral_tLit,
+            evalCompLiteral_tLit] at h3
+          simp only [Gate.eval]
+          rw [ha, hb]
+          generalize σ.getD (m + a) false = va at h1 h2 h3 ⊢
+          generalize σ.getD (m + b) false = vb at h1 h2 h3 ⊢
+          generalize σ.getD (m + k) false = vk at h1 h2 h3 ⊢
+          cases va <;> cases vb <;> cases vk <;> simp_all
+      | or a b =>
+          simp only [Gate.refsBelow] at hrefs
+          obtain ⟨hra, hrb⟩ := hrefs
+          have ha := ih a hra (by omega)
+          have hb := ih b hrb (by omega)
+          have h1 := hcl [tLit (m + k) true, tLit (m + a) false] (by simp [gateClauses])
+          have h2 := hcl [tLit (m + k) true, tLit (m + b) false] (by simp [gateClauses])
+          have h3 := hcl [tLit (m + k) false, tLit (m + a) true, tLit (m + b) true]
+            (by simp [gateClauses])
+          rw [evalCompClause_two, evalCompLiteral_tLit, evalCompLiteral_tLit] at h1 h2
+          rw [evalCompClause_three, evalCompLiteral_tLit, evalCompLiteral_tLit,
+            evalCompLiteral_tLit] at h3
+          simp only [Gate.eval]
+          rw [ha, hb]
+          generalize σ.getD (m + a) false = va at h1 h2 h3 ⊢
+          generalize σ.getD (m + b) false = vb at h1 h2 h3 ⊢
+          generalize σ.getD (m + k) false = vk at h1 h2 h3 ⊢
+          cases va <;> cases vb <;> cases vk <;> simp_all
+  have hout := hsat _ (output_mem_tseitin C x m)
+  rw [evalCompClause_one, evalCompLiteral_tLit] at hout
+  simp only [ite_true] at hout
+  change (C.evalWires x w').getD C.output false = true
+  rw [key C.output hwf.2.2]
+  exact hout
+
+theorem cookLevinTseitin_preserves_lang {α : Type} {prob : DecisionProblem α}
+    (V : CircuitNPVerifier prob) (x : α) :
+    prob.Lang x ↔ SATDecisionProblemClean.Lang (cookLevinTseitin V x) := by
+  rw [V.verify_iff x]
+  constructor
+  · rintro ⟨w, hw, hOut⟩
+    exact ⟨_, tseitin_sound _ _ _ (V.wf x) w hw hOut⟩
+  · rintro ⟨σ, hσ⟩
+    exact ⟨_, by simp, tseitin_complete _ _ _ (V.wf x) σ hσ⟩
+
+lemma gateClauses_length_le (x : List Bool) (m k : Nat) (g : Gate) :
+    (gateClauses x m k g).length ≤ 3 := by
+  cases g <;> simp [gateClauses]
+
+lemma gateClauses_lit_le (x : List Bool) (m k : Nat) (g : Gate) :
+    ((gateClauses x m k g).map List.length).sum ≤ 9 := by
+  cases g <;> simp [gateClauses, tLit]
+
+lemma flatMap_gate_length_le (x : List Bool) (m : Nat) :
+    ∀ L : List (Nat × Gate),
+      (L.flatMap (fun p => gateClauses x m p.1 p.2)).length ≤ 3 * L.length
+  | [] => by simp
+  | p :: L => by
+      have := flatMap_gate_length_le x m L
+      have := gateClauses_length_le x m p.1 p.2
+      simp only [List.flatMap_cons, List.length_append, List.length_cons]
+      omega
+
+lemma flatMap_gate_lit_le (x : List Bool) (m : Nat) :
+    ∀ L : List (Nat × Gate),
+      ((L.flatMap (fun p => gateClauses x m p.1 p.2)).map List.length).sum ≤ 9 * L.length
+  | [] => by simp
+  | p :: L => by
+      have := flatMap_gate_lit_le x m L
+      have := gateClauses_lit_le x m p.1 p.2
+      simp only [List.flatMap_cons, List.map_append, List.sum_append, List.length_cons]
+      omega
+
+lemma tseitin_size_le (C : BoolCircuit) (x : List Bool) (m : Nat) :
+    (tseitinClauses C x m).length + ((tseitinClauses C x m).map List.length).sum
+      ≤ 12 * C.gates.length + 2 := by
+  have h1 := flatMap_gate_length_le x m ((List.range C.gates.length).zip C.gates)
+  have h2 := flatMap_gate_lit_le x m ((List.range C.gates.length).zip C.gates)
+  have hlen : ((List.range C.gates.length).zip C.gates).length = C.gates.length := by
+    simp
+  unfold tseitinClauses
+  simp only [List.length_append, List.map_append, List.sum_append,
+    List.length_singleton, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil]
+  rw [hlen] at h1 h2
+  omega
+
+def cookLevinTseitinCost {α : Type} {prob : DecisionProblem α}
+    (V : CircuitNPVerifier prob) (x : α) : Nat :=
+  SATDecisionProblemClean.size (cookLevinTseitin V x)
+
+lemma cookLevinTseitin_size_le {α : Type} {prob : DecisionProblem α}
+    (V : CircuitNPVerifier prob) (x : α) :
+    SATDecisionProblemClean.size (cookLevinTseitin V x)
+      ≤ (14 * V.C + 4) * (prob.size x + 1) ^ V.deg := by
+  have hs := tseitin_size_le (V.circuit x) (V.encode x) (V.witnessLen x)
+  have hw := V.witness_poly x
+  have hc := V.circuit_poly x
+  have hpos : 1 ≤ (prob.size x + 1) ^ V.deg := Nat.one_le_pow _ _ (Nat.succ_pos _)
+  generalize hP : (prob.size x + 1) ^ V.deg = P at hpos hw hc ⊢
+  unfold SATDecisionProblemClean compFormulaLitSize
+  unfold cookLevinTseitin tseitinCNF
+  simp only []
+  have hfold : List.foldl (fun acc c => acc + List.length c) 0
+      (tseitinClauses (V.circuit x) (V.encode x) (V.witnessLen x))
+      = (List.map List.length (tseitinClauses (V.circuit x)
+        (V.encode x) (V.witnessLen x))).sum := by
+    rw [List.sum_eq_foldl, List.foldl_map]
+  have hkey : (14 * V.C + 4) * P = 14 * (V.C * P) + 4 * P := by ring
+  rw [hfold, hkey]
+  omega
+
+theorem cookLevin_circuit_reduction {α : Type} (A : DecisionProblem α)
+    (hA : InClassNP_Circuit A) : PolyTimeReducible_Explicite A SATDecisionProblemClean := by
+  obtain ⟨V⟩ := hA
+  exact PolyTimeReducible_Explicite.intro
+    (cookLevinTseitin V) (cookLevinTseitinCost V) V.deg (14 * V.C + 4)
+    (cookLevinTseitin_preserves_lang V)
+    (cookLevinTseitin_size_le V)
+    (cookLevinTseitin_size_le V)
+
+abbrev CB := StateM (List Gate)
+
+def emit (g : Gate) : CB Nat := fun gs => (gs.length, gs ++ [g])
+
+def cAnd (a b : Nat) : CB Nat := emit (.and a b)
+def cOr (a b : Nat) : CB Nat := emit (.or a b)
+def cNot (a : Nat) : CB Nat := emit (.not a)
+
+def bigOr : List Nat → CB Nat
+  | [] => emit (.const false)
+  | [a] => pure a
+  | a :: l => do let r ← bigOr l; cOr a r
+
+def litW (a : Nat) (b : Bool) : CB Nat := if b then pure a else cNot a
+
+inductive Move where
+  | L | R | S
+  deriving DecidableEq, Repr
+
+structure TM where
+  Q : Nat
+  q0 : Nat
+  qAcc : Nat
+  δ : Nat → Bool → Nat × Bool × Move
+  hq0 : q0 < Q
+  hAcc : qAcc < Q
+  hδ : ∀ q b, (δ q b).1 < Q
+  acc_stable : ∀ b, δ qAcc b = (qAcc, b, .S)
+
+structure Cfg where
+  q : Nat
+  head : Nat
+  tape : List Bool
+
+def TM.step (M : TM) (T : Nat) (c : Cfg) : Cfg :=
+  let r := M.δ c.q (c.tape.getD c.head false)
+  { q := r.1
+    tape := c.tape.set c.head r.2.1
+    head := match r.2.2 with
+      | .L => c.head - 1
+      | .R => min (c.head + 1) (T - 1)
+      | .S => c.head }
+
+def TM.run (M : TM) (T : Nat) (c : Cfg) : Nat → Cfg
+  | 0 => c
+  | t + 1 => M.run T (M.step T c) t
+
+def TM.init (T : Nat) (tape : List Bool) : Cfg :=
+  ⟨0, 0, (List.range T).map (fun i => tape.getD i false)⟩
+
+def TM.acceptsIn (M : TM) (T : Nat) (tape : List Bool) : Prop :=
+  (M.run T { TM.init T tape with q := M.q0 } T).q = M.qAcc
+
+structure TMNPVerifier {α : Type} (prob : DecisionProblem α) where
+  M : TM
+  encode : α → List Bool
+  witnessLen : α → Nat
+  time : α → Nat
+  deg : Nat
+  C : Nat
+  time_poly : ∀ x, time x ≤ C * (prob.size x + 1) ^ deg
+  witness_poly : ∀ x, witnessLen x ≤ C * (prob.size x + 1) ^ deg
+  encode_poly : ∀ x, (encode x).length ≤ C * (prob.size x + 1) ^ deg
+  tape_fits : ∀ x, (encode x).length + witnessLen x ≤ time x
+  verify_iff : ∀ x, prob.Lang x ↔
+    ∃ w : List Bool, w.length = witnessLen x ∧ M.acceptsIn (time x) (encode x ++ w)
+
+inductive InClassNP_TM {α : Type} (prob : DecisionProblem α) : Prop
+  | intro (V : TMNPVerifier prob)
+
+structure Layer where
+  h : List Nat
+  s : List Nat
+  a : List Nat
+
+def initLayer (M : TM) (n m T : Nat) : CB Layer := do
+  let h ← (List.range T).mapM (fun i => emit (.const (i == 0)))
+  let s ← (List.range M.Q).mapM (fun q => emit (.const (q == M.q0)))
+  let a ← (List.range T).mapM (fun i =>
+    if i < n then emit (.input i)
+    else if i < n + m then emit (.witness (i - n))
+    else emit (.const false))
+  pure ⟨h, s, a⟩
+
+def readBit (L : Layer) (T : Nat) (b : Bool) : CB Nat := do
+  let ts ← (List.range T).mapM (fun i => do
+    let l ← litW (L.a.getD i 0) b
+    cAnd (L.h.getD i 0) l)
+  bigOr ts
+
+def condWire (M : TM) (L : Layer) (r0 r1 : Nat) (P : Nat → Bool → Bool) : CB Nat := do
+  let ts ← ((List.range M.Q).flatMap (fun q => [(q, false), (q, true)])
+      |>.filter (fun p => P p.1 p.2)).mapM (fun p =>
+    cAnd (L.s.getD p.1 0) (if p.2 then r1 else r0))
+  bigOr ts
+
+def stepLayer (M : TM) (T : Nat) (L : Layer) : CB Layer := do
+  let r0 ← readBit L T false
+  let r1 ← readBit L T true
+  let s' ← (List.range M.Q).mapM (fun q' =>
+    condWire M L r0 r1 (fun q b => (M.δ q b).1 == q'))
+  let wr ← condWire M L r0 r1 (fun q b => (M.δ q b).2.1)
+  let mvL ← condWire M L r0 r1 (fun q b => (M.δ q b).2.2 == .L)
+  let mvR ← condWire M L r0 r1 (fun q b => (M.δ q b).2.2 == .R)
+  let mvS ← condWire M L r0 r1 (fun q b => (M.δ q b).2.2 == .S)
+  let a' ← (List.range T).mapM (fun i => do
+    let nh ← cNot (L.h.getD i 0)
+    let keep ← cAnd nh (L.a.getD i 0)
+    let wrt ← cAnd (L.h.getD i 0) wr
+    cOr keep wrt)
+  let h' ← (List.range T).mapM (fun i => do
+    let st ← cAnd (L.h.getD i 0) mvS
+    let fromL ← if i = 0 then emit (.const false) else cAnd (L.h.getD (i - 1) 0) mvR
+    let fromR ← if i + 1 < T then cAnd (L.h.getD (i + 1) 0) mvL else emit (.const false)
+    let edge ← if i = 0 then cAnd (L.h.getD 0 0) mvL
+      else if i + 1 = T then cAnd (L.h.getD i 0) mvR else emit (.const false)
+    bigOr [st, fromL, fromR, edge])
+  pure ⟨h', s', a'⟩
+
+def runLayers (M : TM) (T : Nat) : Nat → Layer → CB Layer
+  | 0, L => pure L
+  | t + 1, L => do let L' ← stepLayer M T L; runLayers M T t L'
+
+def tableauCircuit (M : TM) (n m T : Nat) : BoolCircuit :=
+  let (L, gs) := (do let L0 ← initLayer M n m T; runLayers M T T L0) []
+  ⟨gs, L.s.getD M.qAcc 0⟩
+
+def Layer.Encodes (M : TM) (C : BoolCircuit)
+  (x w : List Bool) (T : Nat) (L : Layer) (c : Cfg) : Prop :=
+  (∀ i < T, (C.evalWires x w).getD (L.h.getD i 0) false = (i == c.head)) ∧
+  (∀ q, q < M.Q → (C.evalWires x w).getD (L.s.getD q 0) false = (q == c.q)) ∧
+  (∀ i < T, (C.evalWires x w).getD (L.a.getD i 0) false = c.tape.getD i false)
+
+theorem tableau_wf (M : TM) (n m T : Nat) :
+    (tableauCircuit M n m T).WellFormed m := by
+  sorry
+
+theorem tableau_size (M : TM) (n m T : Nat) :
+    (tableauCircuit M n m T).gates.length ≤ (T + 1) * (8 * T + 4 * M.Q * M.Q + 16) := by
+  sorry
+
+theorem tableau_correct (M : TM) (n m T : Nat) (x w : List Bool)
+    (hx : x.length = n) (hw : w.length = m) (hT : n + m ≤ T) :
+    (tableauCircuit M n m T).eval x w = true ↔ M.acceptsIn T (x ++ w) := by
+  sorry
+
+def TMNPVerifier.toCircuit {α : Type} {prob : DecisionProblem α}
+    (V : TMNPVerifier prob) : CircuitNPVerifier prob where
+  encode := V.encode
+  witnessLen := V.witnessLen
+  circuit := fun x => tableauCircuit V.M (V.encode x).length (V.witnessLen x) (V.time x)
+  deg := 2 * V.deg
+  C := 32 * (V.C + 1) ^ 2 * (V.M.Q + 1) ^ 2
+  wf := fun x => tableau_wf _ _ _ _
+  witness_poly := by sorry
+  circuit_poly := by sorry
+  verify_iff := fun x => by
+    rw [V.verify_iff x]
+    constructor
+    · rintro ⟨w, hw, hacc⟩
+      exact ⟨w, hw, (tableau_correct _ _ _ _ _ _ rfl hw (hw ▸ V.tape_fits x)).2 hacc⟩
+    · rintro ⟨w, hw, hev⟩
+      exact ⟨w, hw, (tableau_correct _ _ _ _ _ _ rfl hw (hw ▸ V.tape_fits x)).1 hev⟩
+
+theorem cookLevin_TM {α : Type} (A : DecisionProblem α) (hA : InClassNP_TM A) :
+    PolyTimeReducible_Explicite A SATDecisionProblemClean := by
+  obtain ⟨V⟩ := hA
+  exact cookLevin_circuit_reduction A ⟨V.toCircuit⟩
+
+structure TMPolySolver {α : Type} (prob : DecisionProblem α) where
+  M : TM
+  encode : α → List Bool
+  time : α → Nat
+  deg : Nat
+  C : Nat
+  time_poly : ∀ x, time x ≤ C * (prob.size x + 1) ^ deg
+  fits : ∀ x, (encode x).length ≤ time x
+  decide_iff : ∀ x, prob.Lang x ↔ M.acceptsIn (time x) (encode x)
+
+inductive InClassP_TM {α : Type} (prob : DecisionProblem α) : Prop
+  | intro (S : TMPolySolver prob)
+
+theorem P_subset_NP_TM {α : Type} (A : DecisionProblem α) (h : InClassP_TM A) :
+    InClassNP_TM A := by
+  obtain ⟨S⟩ := h
+  exact ⟨{ M := S.M, encode := S.encode, witnessLen := fun _ => 0, time := S.time,
+           deg := S.deg, C := S.C, time_poly := S.time_poly,
+           witness_poly := fun _ => Nat.zero_le _,
+           encode_poly := fun x => (S.fits x).trans (S.time_poly x),
+           tape_fits := fun x => by simpa using S.fits x,
+           verify_iff := fun x => by
+             rw [S.decide_iff x]
+             constructor
+             · intro h; exact ⟨[], rfl, by simpa using h⟩
+             · rintro ⟨w, hw, h⟩
+               rw [List.length_eq_zero_iff] at hw
+               subst hw
+               simpa using h }⟩
+
+theorem P_eq_NP_TM_of_SAT
+    (hSAT : InClassP_TM SATDecisionProblemClean)
+    (hClose : ∀ {α β : Type} (A : DecisionProblem α) (B : DecisionProblem β),
+      PolyTimeReducible_Explicite A B → InClassP_TM B → InClassP_TM A) :
+    ∀ {α : Type} (A : DecisionProblem α), InClassNP_TM A → InClassP_TM A :=
+  fun A hA => hClose A SATDecisionProblemClean (cookLevin_TM A hA) hSAT
+
+structure FamilyOracleSpec (F : CompSATInstance) where
+  moments : Nat → Nat
+  moments_eq : ∀ m, moments m = ∑ k ∈ Finset.range (2 ^ F.numVars),
+      k ^ m * (if evalCompCNF F (natToBoolAssign F.numVars k) then 1 else 0)
+  momentCost : Nat → Nat
+  poly_time : ∃ deg C, ∀ m, momentCost m ≤ C * (compFormulaLitSize F + 1) ^ deg
 
 end P_NP_AlgoImplem
