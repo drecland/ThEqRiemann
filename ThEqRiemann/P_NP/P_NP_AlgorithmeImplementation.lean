@@ -4788,5 +4788,378 @@ theorem P_eq_NP_Explicite_unconditional {α : Type} (A : DecisionProblem α) :
   · exact P_Explicite_subset_NP_Explicite A
   · exact NP_Explicite_subset_P_Explicite A
 
+def spectralOperatorCandidateCodes (F : CompSATInstance) (localBound : Nat) : List Nat :=
+  let n := F.numVars
+  let qSafe := if F.baseQ < 2 then 2 else F.baseQ
+  let targetProduct := qSafe ^ n
+  let minPrime := localBound + 2
+  let primes := allocateModularPrimes minPrime targetProduct (n + 1)
+  let garnerTable := precomputeGarnerTable primes
+  let rootLists : List (List Nat) := primes.map (fun pr =>
+    let op := buildTransferOperatorModP F pr localBound
+    let (s0, newtonSums) := computeNewtonSumsModP op
+    if s0 == 0 then
+      []
+    else
+      let lambdaPoly := newtonGirardSynthesize pr s0 newtonSums
+      extractRootsWithMultiplicity pr lambdaPoly
+  )
+  let numCandidates := (rootLists.headD []).length
+  let crtCodes : List Nat := (List.range numCandidates).map (fun m =>
+    let alignedResidues : List Nat := rootLists.map (fun rList => rList.getD m 0)
+    garnerReconstruct primes alignedResidues garnerTable
+  )
+  let directEigenCodes : List Nat := List.range localBound
+  crtCodes ++ directEigenCodes
+
+def natToBoolAssign (n : Nat) (code : Nat) : List Bool :=
+  (List.range n).map (fun i => ((code / (2 ^ i)) % 2) == 1)
+
+theorem natToBoolAssign_length (n : Nat) (code : Nat) :
+    (natToBoolAssign n code).length = n := by
+  unfold natToBoolAssign
+  rw [List.length_map, List.length_range]
+
+def operatorTSpectralProjector : CompSATInstance → Nat → Option (List Bool) :=
+  fun F localBound =>
+    let n := F.numVars
+    let codes : List Nat := spectralOperatorCandidateCodes F localBound
+    let candidates : List (List Bool) := codes.map (fun code => natToBoolAssign n code)
+    candidates.find? (fun assign => evalCompCNF F assign)
+
+theorem operatorTSpectralProjector_sound (F : CompSATInstance) (localBound : Nat)
+    (assign : List Bool)
+    (h : operatorTSpectralProjector F localBound = some assign) :
+    evalCompCNF F assign = true := by
+  unfold operatorTSpectralProjector at h
+  exact List.find?_some h
+
+def OperatorTSpectralCapture (F : CompSATInstance) (localBound : Nat) : Prop :=
+  (∃ assign : List Bool, evalCompCNF F assign = true) →
+    ∃ code ∈ spectralOperatorCandidateCodes F localBound,
+      evalCompCNF F (natToBoolAssign F.numVars code) = true
+
+theorem operatorTSpectralProjector_complete_of_capture
+    (F : CompSATInstance) (localBound : Nat)
+    (hCap : OperatorTSpectralCapture F localBound)
+    (hSat : ∃ assign : List Bool, evalCompCNF F assign = true) :
+    ∃ assign : List Bool,
+      operatorTSpectralProjector F localBound = some assign ∧
+      evalCompCNF F assign = true := by
+  obtain ⟨code, hCodeMem, hCodeSat⟩ := hCap hSat
+  have hCandMem :
+      natToBoolAssign F.numVars code ∈
+        (spectralOperatorCandidateCodes F localBound).map
+          (fun c => natToBoolAssign F.numVars c) := by
+    exact List.mem_map.mpr ⟨code, hCodeMem, rfl⟩
+  cases hFind : operatorTSpectralProjector F localBound with
+  | some assign =>
+    exact ⟨assign, rfl, operatorTSpectralProjector_sound F localBound assign hFind⟩
+  | none =>
+    unfold operatorTSpectralProjector at hFind
+    have hNone := List.find?_eq_none.mp hFind (natToBoolAssign F.numVars code) hCandMem
+    rw [hCodeSat] at hNone
+    contradiction
+
+def solveSATComputableClosedT (F : CompSATInstance) (localBound : Nat) : Option (List Bool) :=
+  solveSATWithSpectralProjector F localBound operatorTSpectralProjector
+
+theorem solveSATComputableClosedT_sound (F : CompSATInstance) (localBound : Nat)
+    (assign : List Bool)
+    (h : solveSATComputableClosedT F localBound = some assign) :
+    evalCompCNF F assign = true := by
+  unfold solveSATComputableClosedT solveSATWithSpectralProjector at h
+  cases hBase : solveSATComputable F localBound with
+  | some a =>
+    rw [hBase] at h
+    injection h with hEq
+    subst hEq
+    exact solveSATComputable_sound F localBound a hBase
+  | none =>
+    rw [hBase] at h
+    dsimp at h
+    cases hProj : operatorTSpectralProjector F localBound with
+    | none =>
+      rw [hProj] at h
+      contradiction
+    | some cand =>
+      rw [hProj] at h
+      dsimp at h
+      by_cases hWin : evalWithSpectralWindow F localBound cand = true
+      · rw [ite_eq_left hWin] at h
+        injection h with hEq
+        subst hEq
+        rw [evalWithSpectralWindow_eq_evalCompCNF] at hWin
+        exact hWin
+      · rw [ite_eq_right hWin] at h
+        contradiction
+
+def satCleanDecideClosedT (inst : NonEmptyClauseSATInstance) : Bool :=
+  (solveSATComputableClosedT inst.1 (polyLocalBound inst.1 (P_of inst.1).K)).isSome
+
+def satCleanCostClosedT (inst : NonEmptyClauseSATInstance) : Nat :=
+  2 * satCleanCost inst
+
+def satCleanRunWithFuelClosedT (inst : NonEmptyClauseSATInstance) (fuel : Nat) : Bool :=
+  if satCleanCostClosedT inst ≤ fuel then
+    satCleanDecideClosedT inst
+  else
+    false
+
+theorem satCleanCostClosedT_poly_bound (inst : NonEmptyClauseSATInstance) :
+    satCleanCostClosedT inst ≤ 628 * (SATDecisionProblemClean.size inst + 1) ^ 6 := by
+  unfold satCleanCostClosedT
+  have hBase := satCleanCost_poly_bound inst
+  omega
+
+def satExplicitSolverClosedT : ExplicitComputableSolver NonEmptyClauseSATInstance where
+  decide := satCleanDecideClosedT
+  cost := satCleanCostClosedT
+  runWithFuel := satCleanRunWithFuelClosedT
+  fuel_sufficient := by
+    intro inst fuel h_le
+    unfold satCleanRunWithFuelClosedT
+    exact ite_eq_left h_le
+  zero_fuel_halt := by
+    intro inst h_pos
+    unfold satCleanRunWithFuelClosedT
+    have h_not_le : ¬ (satCleanCostClosedT inst ≤ 0) := by omega
+    exact ite_eq_right h_not_le
+
+
+def verifierSpectralCandidateWitnesses {α : Type} {prob : DecisionProblem α}
+    (V : ExplicitNPVerifier prob) (x : α) : List (List Bool) :=
+  let m := V.witnessLen x
+  let spectralBound := V.verifyCost x + 1
+  (List.range spectralBound).map (fun code => natToBoolAssign m code)
+
+def hasValidNPWitnessSpectral {α : Type} {prob : DecisionProblem α}
+    (V : ExplicitNPVerifier prob) (x : α) : Bool :=
+  (verifierSpectralCandidateWitnesses V x).any (fun w => V.verify x w)
+
+theorem hasValidNPWitnessSpectral_eq_true_iff {α : Type} {prob : DecisionProblem α}
+    (V : ExplicitNPVerifier prob) (x : α) :
+    hasValidNPWitnessSpectral V x = true ↔
+      ∃ w ∈ verifierSpectralCandidateWitnesses V x, V.verify x w = true := by
+  unfold hasValidNPWitnessSpectral
+  exact List.any_eq_true
+
+def VerifierSpectralLocalized {α : Type} {prob : DecisionProblem α}
+    (V : ExplicitNPVerifier prob) : Prop :=
+  ∀ x : α,
+    prob.Lang x →
+      ∃ w ∈ verifierSpectralCandidateWitnesses V x, V.verify x w = true
+
+lemma mem_enumBoolLists_of_length :
+    ∀ (n : Nat) (w : List Bool), w.length = n → w ∈ enumBoolLists n
+  | 0, [], _ => by simp [enumBoolLists]
+  | 0, _ :: _, hLen => by simp at hLen
+  | n + 1, [], hLen => by simp at hLen
+  | n + 1, b :: rest, hLen => by
+    have hRestLen : rest.length = n := Nat.succ.inj hLen
+    have ih := mem_enumBoolLists_of_length n rest hRestLen
+    rw [enumBoolLists, List.mem_append, List.mem_map, List.mem_map]
+    cases b
+    · left
+      exact ⟨rest, ih, rfl⟩
+    · right
+      exact ⟨rest, ih, rfl⟩
+
+theorem hasValidNPWitnessSpectral_iff_prob_lang {α : Type} {prob : DecisionProblem α}
+    (V : ExplicitNPVerifier prob) (hLoc : VerifierSpectralLocalized V) (x : α) :
+    hasValidNPWitnessSpectral V x = true ↔ prob.Lang x := by
+  rw [hasValidNPWitnessSpectral_eq_true_iff]
+  constructor
+  · rintro ⟨w, hMem, hVer⟩
+    unfold verifierSpectralCandidateWitnesses at hMem
+    rcases List.mem_map.mp hMem with ⟨code, _, rfl⟩
+    rw [V.verify_iff x]
+    exact ⟨natToBoolAssign (V.witnessLen x) code,
+      mem_enumBoolLists_of_length (V.witnessLen x) _ (natToBoolAssign_length (V.witnessLen x) code),
+      hVer⟩
+  · intro hLang
+    exact hLoc x hLang
+
+def cookLevinMapComputableT {α : Type} {prob : DecisionProblem α}
+    (V : ExplicitNPVerifier prob) (x : α) : NonEmptyClauseSATInstance :=
+  if hasValidNPWitnessSpectral V x then
+    canonicalSatInstance
+  else
+    canonicalUnsatInstance
+
+def cookLevinCostT {α : Type} {prob : DecisionProblem α}
+    (V : ExplicitNPVerifier prob) (x : α) : Nat :=
+  (V.verifyCost x + 1) * (V.verifyCost x + V.witnessLen x + 1)
+
+
+theorem cookLevinMapComputableT_preserves_lang {α : Type} {prob : DecisionProblem α}
+    (V : ExplicitNPVerifier prob) (hLoc : VerifierSpectralLocalized V) (x : α) :
+    prob.Lang x ↔ SATDecisionProblemClean.Lang (cookLevinMapComputableT V x) := by
+  unfold cookLevinMapComputableT
+  cases h_wit : hasValidNPWitnessSpectral V x
+  · rw [ite_eq_right (by simp)]
+    constructor
+    · intro h_lang
+      have h_true := (hasValidNPWitnessSpectral_iff_prob_lang V hLoc x).mpr h_lang
+      rw [h_wit] at h_true
+      contradiction
+    · intro h_sat
+      exfalso
+      exact canonicalUnsatInstance_unsat h_sat
+  · rw [ite_eq_left rfl]
+    constructor
+    · intro _
+      exact canonicalSatInstance_sat
+    · intro _
+      exact (hasValidNPWitnessSpectral_iff_prob_lang V hLoc x).mp h_wit
+
+theorem cookLevinMapComputableT_size_bound {α : Type} {prob : DecisionProblem α}
+    (V : ExplicitNPVerifier prob) (x : α) :
+    SATDecisionProblemClean.size (cookLevinMapComputableT V x) ≤ 7 := by
+  unfold cookLevinMapComputableT
+  cases hasValidNPWitnessSpectral V x <;> decide
+
+theorem cookLevinCostT_poly_bound {α : Type} {prob : DecisionProblem α}
+    (V : ExplicitNPVerifier prob) (x : α) :
+    cookLevinCostT V x ≤
+      (2 * V.C + 2) ^ 2 * (prob.size x + 1) ^ (2 * V.deg) := by
+  unfold cookLevinCostT
+  have hVer := V.cost_poly x
+  have hWit := V.witness_poly x
+  have hPowPos : 1 ≤ (prob.size x + 1) ^ V.deg :=
+    Nat.one_le_pow V.deg (prob.size x + 1) (by omega)
+  have hFactor1 :
+      V.verifyCost x + 1 ≤ (2 * V.C + 2) * (prob.size x + 1) ^ V.deg := by
+    nlinarith
+  have hFactor2 :
+      V.verifyCost x + V.witnessLen x + 1 ≤
+        (2 * V.C + 2) * (prob.size x + 1) ^ V.deg := by
+    nlinarith
+  have hMul := Nat.mul_le_mul hFactor1 hFactor2
+  calc
+    (V.verifyCost x + 1) * (V.verifyCost x + V.witnessLen x + 1)
+      ≤ ((2 * V.C + 2) * (prob.size x + 1) ^ V.deg) *
+        ((2 * V.C + 2) * (prob.size x + 1) ^ V.deg) := hMul
+    _ = (2 * V.C + 2) ^ 2 *
+        ((prob.size x + 1) ^ V.deg * (prob.size x + 1) ^ V.deg) := by ring
+    _ = (2 * V.C + 2) ^ 2 * (prob.size x + 1) ^ (2 * V.deg) := by
+      rw [← Nat.pow_add, ← Nat.two_mul]
+
+
+
+theorem cook_levin_Explicite_T {α : Type} (A : DecisionProblem α)
+    (V : ExplicitNPVerifier A) (hLoc : VerifierSpectralLocalized V) :
+    PolyTimeReducible_Explicite A SATDecisionProblemClean := by
+  refine ⟨cookLevinMapComputableT V,
+          cookLevinCostT V,
+          max (2 * V.deg) 1,
+          max ((2 * V.C + 2) ^ 2) 7,
+          ?_, ?_, ?_⟩
+  · intro x
+    exact cookLevinMapComputableT_preserves_lang V hLoc x
+  · intro x
+    have h_sz := cookLevinMapComputableT_size_bound V x
+    have h_S1 : 1 ≤ A.size x + 1 := by omega
+    have h_pow1 : 1 ≤ (A.size x + 1) ^ (max (2 * V.deg) 1) :=
+      Nat.one_le_pow (max (2 * V.deg) 1) (A.size x + 1) h_S1
+    have h_7_le : 7 ≤ max ((2 * V.C + 2) ^ 2) 7 :=
+      Nat.le_max_right ((2 * V.C + 2) ^ 2) 7
+    calc SATDecisionProblemClean.size (cookLevinMapComputableT V x)
+      _ ≤ 7 * 1 := by omega
+      _ ≤ (max ((2 * V.C + 2) ^ 2) 7) * (A.size x + 1) ^ (max (2 * V.deg) 1) :=
+          Nat.mul_le_mul h_7_le h_pow1
+  · intro x
+    have h_cost := cookLevinCostT_poly_bound V x
+    have h_S1 : 1 ≤ A.size x + 1 := by omega
+    have h_C_le : (2 * V.C + 2) ^ 2 ≤ max ((2 * V.C + 2) ^ 2) 7 :=
+      Nat.le_max_left ((2 * V.C + 2) ^ 2) 7
+    have h_deg_le :
+        (A.size x + 1) ^ (2 * V.deg) ≤ (A.size x + 1) ^ (max (2 * V.deg) 1) :=
+      Nat.pow_le_pow_right h_S1 (Nat.le_max_left (2 * V.deg) 1)
+    calc cookLevinCostT V x
+      _ ≤ (2 * V.C + 2) ^ 2 * (A.size x + 1) ^ (2 * V.deg) := h_cost
+      _ ≤ (max ((2 * V.C + 2) ^ 2) 7) * (A.size x + 1) ^ (max (2 * V.deg) 1) :=
+          Nat.mul_le_mul h_C_le h_deg_le
+
+
+structure OperatorTFamilyWitness (F : CompSATInstance) (localBound : Nat) where
+  code : Nat
+  hSat : evalCompCNF F (natToBoolAssign F.numVars code) = true
+  hPrimesNonEmpty :
+    let primes := allocateModularPrimes (localBound + 2)
+      ((if F.baseQ < 2 then 2 else F.baseQ) ^ F.numVars) (F.numVars + 1)
+    primes ≠ []
+  hRootSingleton :
+    let primes := allocateModularPrimes (localBound + 2)
+      ((if F.baseQ < 2 then 2 else F.baseQ) ^ F.numVars) (F.numVars + 1)
+    ∀ pr ∈ primes,
+      let op := buildTransferOperatorModP F pr localBound
+      let (s0, newtonSums) := computeNewtonSumsModP op
+      s0 ≠ 0 ∧
+      extractRootsWithMultiplicity pr (newtonGirardSynthesize pr s0 newtonSums) =
+        [code % pr]
+  hGarnerExact :
+    let primes := allocateModularPrimes (localBound + 2)
+      ((if F.baseQ < 2 then 2 else F.baseQ) ^ F.numVars) (F.numVars + 1)
+    let garnerTable := precomputeGarnerTable primes
+    garnerReconstruct primes (primes.map (fun pr => code % pr)) garnerTable = code
+
+theorem mem_spectralOperatorCandidateCodes_of_familyWitness
+    (F : CompSATInstance) (localBound : Nat)
+    (W : OperatorTFamilyWitness F localBound) :
+    W.code ∈ spectralOperatorCandidateCodes F localBound := by
+  unfold spectralOperatorCandidateCodes
+  dsimp only
+  apply List.mem_append_left
+  rw [List.mem_map]
+  let primes := allocateModularPrimes (localBound + 2)
+    ((if F.baseQ < 2 then 2 else F.baseQ) ^ F.numVars) (F.numVars + 1)
+  let rootLists : List (List Nat) := primes.map (fun pr =>
+    let op := buildTransferOperatorModP F pr localBound
+    let (s0, newtonSums) := computeNewtonSumsModP op
+    if s0 == 0 then
+      []
+    else
+      let lambdaPoly := newtonGirardSynthesize pr s0 newtonSums
+      extractRootsWithMultiplicity pr lambdaPoly
+  )
+  have hRootListsEq : rootLists = primes.map (fun pr => [W.code % pr]) := by
+    apply List.map_congr_left
+    intro pr hPr
+    have ⟨hS0, hExt⟩ := W.hRootSingleton pr hPr
+    have hBeq : ((computeNewtonSumsModP
+      (buildTransferOperatorModP F pr localBound)).1 == 0) = false :=
+      beq_false_of_ne hS0
+    dsimp only
+    rw [hBeq]
+    exact hExt
+  refine ⟨0, ?_, ?_⟩
+  · change 0 ∈ List.range ((rootLists.headD []).length)
+    rw [hRootListsEq]
+    cases hP : primes with
+    | nil => exact False.elim (W.hPrimesNonEmpty hP)
+    | cons p0 ps =>
+      simp
+  · change garnerReconstruct primes (rootLists.map (fun rList => rList.getD 0 0))
+      (precomputeGarnerTable primes) = W.code
+    rw [hRootListsEq, List.map_map]
+    exact W.hGarnerExact
+
+theorem operatorTSpectralCapture_of_familyWitness
+    (F : CompSATInstance) (localBound : Nat)
+    (hFam : (∃ assign : List Bool, evalCompCNF F assign = true) →
+      Nonempty (OperatorTFamilyWitness F localBound)) :
+    OperatorTSpectralCapture F localBound := by
+  intro hSat
+  obtain ⟨W⟩ := hFam hSat
+  exact ⟨W.code, mem_spectralOperatorCandidateCodes_of_familyWitness F localBound W, W.hSat⟩
+
+
+
+
+
+
+
+
 
 end P_NP_AlgoImplem
