@@ -5797,6 +5797,202 @@ def Layer.Encodes (M : TM) (C : BoolCircuit)
   (∀ q, q < M.Q → (C.evalWires x w).getD (L.s.getD q 0) false = (q == c.q)) ∧
   (∀ i < T, (C.evalWires x w).getD (L.a.getD i 0) false = c.tape.getD i false)
 
+def GatesWF (m : Nat) (gs : List Gate) : Prop :=
+  (∀ k (h : k < gs.length), (gs.get ⟨k, h⟩).refsBelow k) ∧
+  (∀ k (h : k < gs.length), ∀ j, gs.get ⟨k, h⟩ = .witness j → j < m)
+
+def Layer.WF (L : Layer) (bound : Nat) : Prop :=
+  (∀ i ∈ L.h, i < bound) ∧
+  (∀ i ∈ L.s, i < bound) ∧
+  (∀ i ∈ L.a, i < bound)
+
+def CB.WF {α : Type} (m : Nat) (act : CB α) (P : α → Nat → Prop) : Prop :=
+  ∀ gs, GatesWF m gs →
+    let (v, gs') := act gs
+    GatesWF m gs' ∧ gs.length ≤ gs'.length ∧ P v gs'.length
+
+theorem gatesWF_append {m : Nat} {gs : List Gate} {g : Gate}
+    (hgs : GatesWF m gs) (hgRef : g.refsBelow gs.length)
+    (hgWit : ∀ j, g = .witness j → j < m) :
+    GatesWF m (gs ++ [g]) := by
+  constructor
+  · intro k hk
+    have hk' : k < gs.length + 1 := by simpa using hk
+    by_cases hlt : k < gs.length
+    · simp only [List.get_eq_getElem, List.getElem_append_left hlt]
+      exact hgs.1 k hlt
+    · have hkEq : k = gs.length := by omega
+      subst hkEq
+      simp only [List.get_eq_getElem, List.getElem_append_right (le_refl _), Nat.sub_self,
+        List.getElem_cons_zero]
+      exact hgRef
+  · intro k hk j hj
+    have hk' : k < gs.length + 1 := by simpa using hk
+    by_cases hlt : k < gs.length
+    · simp only [List.get_eq_getElem, List.getElem_append_left hlt] at hj
+      exact hgs.2 k hlt j hj
+    · have hkEq : k = gs.length := by omega
+      subst hkEq
+      simp only [List.get_eq_getElem, List.getElem_append_right (le_refl _), Nat.sub_self,
+        List.getElem_cons_zero] at hj
+      exact hgWit j hj
+
+theorem gate_refsBelow_mono {k₁ k₂ : Nat} {g : Gate} (hk : k₁ ≤ k₂)
+    (h : g.refsBelow k₁) : g.refsBelow k₂ := by
+  cases g with
+  | input _ | witness _ | const _ => trivial
+  | not a => exact Nat.lt_of_lt_of_le h hk
+  | and a b | or a b => exact ⟨Nat.lt_of_lt_of_le h.1 hk, Nat.lt_of_lt_of_le h.2 hk⟩
+
+theorem emit_wf {m : Nat} (g : Gate)
+    (hRef : ∀ k, g.refsBelow k) (hWit : ∀ j, g = .witness j → j < m) :
+    CB.WF m (emit g) (fun idx bound => idx < bound) := by
+  intro gs hgs
+  refine ⟨gatesWF_append hgs (hRef gs.length) hWit, ?_, ?_⟩
+  · simp
+  · simp
+
+theorem emit_wf_at {m : Nat} (g : Gate) (gs : List Gate)
+    (hgs : GatesWF m gs) (hRef : g.refsBelow gs.length)
+    (hWit : ∀ j, g = .witness j → j < m) :
+    let (idx, gs') := emit g gs
+    GatesWF m gs' ∧ gs.length ≤ gs'.length ∧ idx < gs'.length := by
+  refine ⟨gatesWF_append hgs hRef hWit, ?_, ?_⟩
+  · simp
+  · simp
+
+theorem cNot_wf {m : Nat} (a : Nat) (gs : List Gate) (hgs : GatesWF m gs)
+    (ha : a < gs.length) :
+    let (idx, gs') := cNot a gs
+    GatesWF m gs' ∧ gs.length ≤ gs'.length ∧ idx < gs'.length :=
+  emit_wf_at (.not a) gs hgs ha (fun _ h => by cases h)
+
+theorem cAnd_wf {m : Nat} (a b : Nat) (gs : List Gate) (hgs : GatesWF m gs)
+    (ha : a < gs.length) (hb : b < gs.length) :
+    let (idx, gs') := cAnd a b gs
+    GatesWF m gs' ∧ gs.length ≤ gs'.length ∧ idx < gs'.length :=
+  emit_wf_at (.and a b) gs hgs ⟨ha, hb⟩ (fun _ h => by cases h)
+
+theorem cOr_wf {m : Nat} (a b : Nat) (gs : List Gate) (hgs : GatesWF m gs)
+    (ha : a < gs.length) (hb : b < gs.length) :
+    let (idx, gs') := cOr a b gs
+    GatesWF m gs' ∧ gs.length ≤ gs'.length ∧ idx < gs'.length :=
+  emit_wf_at (.or a b) gs hgs ⟨ha, hb⟩ (fun _ h => by cases h)
+
+theorem bigOr_wf {m : Nat} (xs : List Nat) (gs : List Gate) (hgs : GatesWF m gs)
+    (hxs : ∀ x ∈ xs, x < gs.length) :
+    let (idx, gs') := bigOr xs gs
+    GatesWF m gs' ∧ gs.length ≤ gs'.length ∧ idx < gs'.length := by
+  induction xs generalizing gs with
+  | nil =>
+    exact emit_wf_at (.const false) gs hgs trivial (fun _ h => by cases h)
+  | cons x rest ih =>
+    cases rest with
+    | nil =>
+      refine ⟨hgs, le_refl _, hxs x (by simp)⟩
+    | cons y ys =>
+      have hx : x < gs.length := hxs x (by simp)
+      have hrest : ∀ z ∈ (y :: ys), z < gs.length := fun z hz => hxs z (by simp [hz])
+      have h1 := ih gs hgs hrest
+      cases hbo : bigOr (y :: ys) gs with
+      | mk a s =>
+        rw [hbo] at h1
+        rcases h1 with ⟨hgs1, hlen1, hidx1⟩
+        have hx1 : x < s.length := Nat.lt_of_lt_of_le hx hlen1
+        have h2 := cOr_wf x a s hgs1 hx1 hidx1
+        rcases h2 with ⟨hgs2, hlen2, hidx2⟩
+        simpa [bigOr, bind, StateT.bind, hbo, cOr, emit] using
+          And.intro hgs2 (And.intro (le_trans hlen1 hlen2) hidx2)
+
+theorem gatesWF_empty (m : Nat) : GatesWF m [] := by
+  constructor
+  · intro k hk; simp at hk
+  · intro k hk; simp at hk
+
+theorem cb_wf_pure {m : Nat} {α : Type} (a : α) (P : α → Nat → Prop)
+    (hP : ∀ k, P a k) :
+    ∀ gs, GatesWF m gs →
+      let (res, gs') := (pure a : CB α) gs
+      GatesWF m gs' ∧ gs.length ≤ gs'.length ∧ P res gs'.length := by
+  intro gs hgs
+  exact ⟨hgs, le_refl _, hP gs.length⟩
+
+theorem cb_wf_bind {m : Nat} {α β : Type} (x : CB α) (f : α → CB β)
+    (P : α → Nat → Prop) (Q : β → Nat → Prop)
+    (hx : ∀ gs, GatesWF m gs →
+      let (a, gs') := x gs
+      GatesWF m gs' ∧ gs.length ≤ gs'.length ∧ P a gs'.length)
+    (hf : ∀ a gs, GatesWF m gs → P a gs.length →
+      let (b, gs') := f a gs
+      GatesWF m gs' ∧ gs.length ≤ gs'.length ∧ Q b gs'.length) :
+    ∀ gs, GatesWF m gs →
+      let (b, gs') := (x >>= f) gs
+      GatesWF m gs' ∧ gs.length ≤ gs'.length ∧ Q b gs'.length := by
+  intro gs hgs
+  cases hx0 : x gs with
+  | mk a gs1 =>
+    have h1 := hx gs hgs
+    rw [hx0] at h1
+    rcases h1 with ⟨hgs1, hlen1, hPa⟩
+    have h2 := hf a gs1 hgs1 hPa
+    cases hf0 : f a gs1 with
+    | mk b gs2 =>
+      rw [hf0] at h2
+      rcases h2 with ⟨hgs2, hlen2, hQb⟩
+      simpa [bind, StateT.bind, hx0, hf0] using
+        And.intro hgs2 (And.intro (le_trans hlen1 hlen2) hQb)
+
+
+
+-- the end of the doc is not already necessery, in the sens of the fact that
+-- we have construct all that we need before to made what we what,
+-- without made all the end here
+
+/-
+I give all the end of the document here because there is no obligation
+to use that:
+
+
+theorem cb_wf_mapM {m : Nat} {α : Type} (xs : List α) (f : α → CB Nat)
+    (hf : ∀ x ∈ xs, ∀ gs, GatesWF m gs →
+      let (idx, gs') := f x gs
+      GatesWF m gs' ∧ gs.length ≤ gs'.length ∧ idx < gs'.length) :
+    ∀ gs, GatesWF m gs →
+      let (idxs, gs') := xs.mapM f gs
+      GatesWF m gs' ∧ gs.length ≤ gs'.length ∧ (∀ idx ∈ idxs, idx < gs'.length) := by
+  induction xs with
+  | nil =>
+    intro gs hgs
+    simp [List.mapM]
+    exact ⟨hgs, le_refl _, fun _ h => by cases h⟩
+  | cons x rest ih =>
+    intro gs hgs
+    have hx := hf x (by simp) gs hgs
+    rcases hx with ⟨hgs1, hlen1, hidx1⟩
+    have hfx : f x gs = (hidx1, gs1) := by
+      cases h : f x gs with
+      | mk idx gs' =>
+        simp [h] at *
+        all_goals try { tauto }
+        all_goals try { omega }
+    cases hfr : (rest.mapM f gs1) with
+    | mk idxs gs2 =>
+      simp [List.mapM_cons, StateT.bind, StateT.pure] at hfr ⊢
+      rw [hfr]
+      have hrest := ih gs1 hgs1
+      rcases hrest with ⟨hgs2, hlen2, hidxs2⟩
+      constructor
+      · exact hgs2
+      constructor
+      · exact le_trans hlen1 hlen2
+      · intro z hz
+        cases hz with
+        | inl hz =>
+          rw [hz]
+          exact hidx1
+        | inr hz =>
+          exact hidxs2 z hz
+
 theorem tableau_wf (M : TM) (n m T : Nat) :
     (tableauCircuit M n m T).WellFormed m := by
   sorry
@@ -5818,8 +6014,41 @@ def TMNPVerifier.toCircuit {α : Type} {prob : DecisionProblem α}
   deg := 2 * V.deg
   C := 32 * (V.C + 1) ^ 2 * (V.M.Q + 1) ^ 2
   wf := fun x => tableau_wf _ _ _ _
-  witness_poly := by sorry
-  circuit_poly := by sorry
+  witness_poly := fun x => by
+    have hW := V.witness_poly x
+    have hPowPos : 1 ≤ (prob.size x + 1) ^ V.deg := Nat.one_le_pow _ _ (by omega)
+    have hPowLe : (prob.size x + 1) ^ V.deg ≤ (prob.size x + 1) ^ (2 * V.deg) :=
+      Nat.pow_le_pow_right (by omega) (by omega)
+    have hC : V.C ≤ 32 * (V.C + 1) ^ 2 * (V.M.Q + 1) ^ 2 := by
+      have hQ : 1 ≤ (V.M.Q + 1) ^ 2 := Nat.one_le_pow _ _ (by omega)
+      nlinarith
+    calc
+      V.witnessLen x ≤ V.C * (prob.size x + 1) ^ V.deg := hW
+      _ ≤ V.C * (prob.size x + 1) ^ (2 * V.deg) := Nat.mul_le_mul_left V.C hPowLe
+      _ ≤ (32 * (V.C + 1) ^ 2 * (V.M.Q + 1) ^ 2) * (prob.size x + 1) ^ (2 * V.deg) :=
+        Nat.mul_le_mul_right _ hC
+  circuit_poly := fun x => by
+    have hSize := tableau_size V.M (V.encode x).length (V.witnessLen x) (V.time x)
+    have hTime := V.time_poly x
+    have hPowPos : 1 ≤ (prob.size x + 1) ^ V.deg := Nat.one_le_pow _ _ (by omega)
+    have hQPos : 1 ≤ (V.M.Q + 1) ^ 2 := Nat.one_le_pow _ _ (by omega)
+    have hF1 : V.time x + 1 ≤ (V.C + 1) * (prob.size x + 1) ^ V.deg := by
+      nlinarith
+    have hF2 :
+        8 * V.time x + 4 * V.M.Q * V.M.Q + 16 ≤
+          32 * (V.C + 1) * (V.M.Q + 1) ^ 2 * (prob.size x + 1) ^ V.deg := by
+      have hQ2 : 4 * V.M.Q * V.M.Q + 16 ≤ 24 * (V.M.Q + 1) ^ 2 := by nlinarith
+      nlinarith
+    have hMul := Nat.mul_le_mul hF1 hF2
+    calc
+      (tableauCircuit V.M (V.encode x).length (V.witnessLen x) (V.time x)).gates.length
+        ≤ (V.time x + 1) * (8 * V.time x + 4 * V.M.Q * V.M.Q + 16) := hSize
+      _ ≤ ((V.C + 1) * (prob.size x + 1) ^ V.deg) *
+          (32 * (V.C + 1) * (V.M.Q + 1) ^ 2 * (prob.size x + 1) ^ V.deg) := hMul
+      _ = 32 * (V.C + 1) ^ 2 * (V.M.Q + 1) ^ 2 *
+          ((prob.size x + 1) ^ V.deg * (prob.size x + 1) ^ V.deg) := by ring
+      _ = 32 * (V.C + 1) ^ 2 * (V.M.Q + 1) ^ 2 * (prob.size x + 1) ^ (2 * V.deg) := by
+        rw [← Nat.pow_add, show V.deg + V.deg = 2 * V.deg by omega]
   verify_iff := fun x => by
     rw [V.verify_iff x]
     constructor
@@ -5876,5 +6105,18 @@ structure FamilyOracleSpec (F : CompSATInstance) where
       k ^ m * (if evalCompCNF F (natToBoolAssign F.numVars k) then 1 else 0)
   momentCost : Nat → Nat
   poly_time : ∃ deg C, ∀ m, momentCost m ≤ C * (compFormulaLitSize F + 1) ^ deg
+
+
+
+
+-/
+
+
+
+
+
+
+
+
 
 end P_NP_AlgoImplem
