@@ -1,6 +1,10 @@
 import mathlib
 import ThEqRiemann.EqTheorem.DefThEq
 import ThEqRiemann.EqTheorem.EquationnaryTheorem
+import ThEqRiemann.IntegralResolutionTheorem.MtSpec
+import ThEqRiemann.IntegralResolutionTheorem.CircleIntegration2
+import ThEqRiemann.IntegralResolutionTheorem.ResIntegralDef
+import ThEqRiemann.IntegralResolutionTheorem.intResTheorem
 
 /-! -/
 namespace P_NP_AlgoImplem
@@ -8,7 +12,7 @@ namespace P_NP_AlgoImplem
 open Set Complex
 open ThEq DefinitionsThEq
 
-
+open Module End
 /-
 All the formalisation in lean (because of missing interface user to lean) is made
 with LLM like Claude or Gemini, but all the result are based on partSAT file that
@@ -22,6 +26,56 @@ acceptable task, without interface.
 
 The same thing was done with the Riemann File because of the same things.
 -/
+variable {V : Type*} [AddCommGroup V] [Module ℂ V] [FiniteDimensional ℂ V]
+
+
+open MtRes ResDef ResIntTheorem in
+theorem resolution_integrale_complet_bis (T : End ℂ V) :
+    -- (1)
+    (∑ μ ∈ spec T, mT T μ = Module.finrank ℂ V) ∧
+    (∀ {E : Type _} [NormedAddCommGroup E] [NormedSpace ℂ E]
+        (f : ℂ → E) (e : Fin (spec T).card ≃ spec T),
+      (∀ n ≥ (spec T).card, partialSum T f e n = resInt T f) ∧
+      Filter.Tendsto (partialSum T f e) Filter.atTop (nhds (resInt T f)) ∧
+      (∀ e' : Fin (spec T).card ≃ spec T,
+        partialSum T f e (spec T).card = partialSum T f e' (spec T).card)) ∧
+    -- (2)
+    (∀ f : ℂ → ℂ,
+      (pf T f).degree < (spec T).card ∧
+      (∀ μ ∈ spec T, (pf T f).eval μ = f μ) ∧
+      (∀ q : Polynomial ℂ, q.degree < (spec T).card →
+        (∀ μ ∈ spec T, q.eval μ = f μ) → q = pf T f) ∧
+      LinearMap.trace ℂ V (Polynomial.aeval T (pf T f)) = resInt T f) ∧
+    -- (4)
+    (∀ {E : Type _} [NormedAddCommGroup E] [NormedSpace ℂ E] (f : ℂ → E),
+      ‖resInt T f‖ ≤ ∑ μ ∈ spec T, (mT T μ : ℝ) * ‖f μ‖ ∧
+      (∀ C : ℝ, (∀ μ ∈ spec T, ‖f μ‖ ≤ C) →
+        ∑ μ ∈ spec T, (mT T μ : ℝ) * ‖f μ‖ ≤ (Module.finrank ℂ V : ℝ) * C)) ∧
+    -- (5)
+    (∀ {E : Type _} [NormedAddCommGroup E] [NormedSpace ℂ E]
+        (W : Submodule ℂ E) (f : ℂ → E), (∀ μ ∈ spec T, f μ ∈ W) →
+      resInt T f ∈ W ∧ Metric.infDist (resInt T f) (W : Set E) = 0) ∧
+    -- (6)
+    (∀ {E : Type _} [NormedAddCommGroup E] [NormedSpace ℂ E],
+      Val T (Set.univ : Set E) =
+        {x | ∃ v : ℂ → E, x = ∑ μ ∈ spec T, mT T μ • v μ}) ∧
+    (∀ {E : Type _} [NormedAddCommGroup E] [NormedSpace ℂ E] (W : Submodule ℂ E),
+      Val T (W : Set E) = {x | ∃ w : ℂ → E, (∀ μ ∈ spec T, w μ ∈ W) ∧
+        x = ∑ μ ∈ spec T, mT T μ • w μ} ∧ Val T (W : Set E) ⊆ W) :=
+  resolution_integrale_complet T
+
+
+open CircInt2 ResDef ResIntTheorem in
+theorem resolution_integrale_residus_bis
+    (T : End ℂ V) (f F : ℂ → ℂ) (c : ℂ) (R : ℝ) (hR : 0 < R)
+    (hspec : ∀ μ ∈ spec T, μ ∈ Metric.ball c R)
+    (hF : DifferentiableOn ℂ F (Metric.closedBall c R))
+    (hFf : ∀ μ ∈ spec T, F μ = f μ) :
+    (1 / (2 * Real.pi * Complex.I)) *
+      (∮ z in C(c, R), F z * LinearMap.trace ℂ V
+        (Ring.inverse ((algebraMap ℂ (End ℂ V) z) - T))) = resInt T f :=
+  resolution_integrale_residus T f F c R hR hspec hF hFf
+
 
 
 theorem equationary_theorem'
@@ -5943,15 +5997,18 @@ theorem cb_wf_bind {m : Nat} {α β : Type} (x : CB α) (f : α → CB β)
         And.intro hgs2 (And.intro (le_trans hlen1 hlen2) hQb)
 
 
+theorem getD_lt_of_forall_mem {xs : List Nat} {bound i d : Nat}
+    (hAll : ∀ x ∈ xs, x < bound) (hd : d < bound) :
+    xs.getD i d < bound := by
+  by_cases hi : i < xs.length
+  · have hmem : xs[i] ∈ xs := List.getElem_mem hi
+    simpa [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi] using hAll xs[i] hmem
+  · simp [List.getD_eq_getElem?_getD, List.getElem?_eq_none (Nat.not_lt.mp hi), hd]
 
--- the end of the doc is not already necessery, in the sens of the fact that
--- we have construct all that we need before to made what we what,
--- without made all the end here
-
-/-
-I give all the end of the document here because there is no obligation
-to use that:
-
+theorem getD_mem_of_lt {xs : List Nat} {i d : Nat} (hi : i < xs.length) :
+    xs.getD i d ∈ xs := by
+   have hmem : xs[i] ∈ xs := List.getElem_mem hi
+   simp [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi]
 
 theorem cb_wf_mapM {m : Nat} {α : Type} (xs : List α) (f : α → CB Nat)
     (hf : ∀ x ∈ xs, ∀ gs, GatesWF m gs →
@@ -5959,52 +6016,2318 @@ theorem cb_wf_mapM {m : Nat} {α : Type} (xs : List α) (f : α → CB Nat)
       GatesWF m gs' ∧ gs.length ≤ gs'.length ∧ idx < gs'.length) :
     ∀ gs, GatesWF m gs →
       let (idxs, gs') := xs.mapM f gs
-      GatesWF m gs' ∧ gs.length ≤ gs'.length ∧ (∀ idx ∈ idxs, idx < gs'.length) := by
+      GatesWF m gs' ∧ gs.length ≤ gs'.length ∧
+        idxs.length = xs.length ∧ (∀ idx ∈ idxs, idx < gs'.length) := by
   induction xs with
   | nil =>
     intro gs hgs
-    simp [List.mapM]
-    exact ⟨hgs, le_refl _, fun _ h => by cases h⟩
+    refine ⟨hgs, le_refl _, rfl, ?_⟩
+    intro idx hmem
+    cases hmem
   | cons x rest ih =>
     intro gs hgs
-    have hx := hf x (by simp) gs hgs
-    rcases hx with ⟨hgs1, hlen1, hidx1⟩
-    have hfx : f x gs = (hidx1, gs1) := by
-      cases h : f x gs with
-      | mk idx gs' =>
-        simp [h] at *
-        all_goals try { tauto }
-        all_goals try { omega }
-    cases hfr : (rest.mapM f gs1) with
-    | mk idxs gs2 =>
-      simp [List.mapM_cons, StateT.bind, StateT.pure] at hfr ⊢
-      rw [hfr]
-      have hrest := ih gs1 hgs1
-      rcases hrest with ⟨hgs2, hlen2, hidxs2⟩
-      constructor
-      · exact hgs2
-      constructor
-      · exact le_trans hlen1 hlen2
-      · intro z hz
-        cases hz with
-        | inl hz =>
-          rw [hz]
-          exact hidx1
-        | inr hz =>
-          exact hidxs2 z hz
+    have hx := hf x List.mem_cons_self gs hgs
+    cases hfx : f x gs with
+    | mk idx gs1 =>
+      rw [hfx] at hx
+      rcases hx with ⟨hgs1, hlen1, hidx1⟩
+      have hrest := ih (fun y hy => hf y (List.mem_cons_of_mem x hy)) gs1 hgs1
+      cases hfr : rest.mapM f gs1 with
+      | mk idxs gs2 =>
+        rw [hfr] at hrest
+        rcases hrest with ⟨hgs2, hlen2, hlenIdxs, hidxs2⟩
+        have hmap : (x :: rest).mapM f gs = (idx :: idxs, gs2) := by
+          simp [List.mapM_cons, bind, StateT.bind, pure, StateT.pure, hfx, hfr]
+        rw [hmap]
+        refine ⟨hgs2, le_trans hlen1 hlen2, by simp [hlenIdxs], ?_⟩
+        intro z hz
+        rcases List.mem_cons.mp hz with rfl | hz'
+        · exact Nat.lt_of_lt_of_le hidx1 hlen2
+        · exact hidxs2 z hz'
+
+def Layer.WFFull (M : TM) (T : Nat) (L : Layer) (bound : Nat) : Prop :=
+  L.h.length = T ∧ L.s.length = M.Q ∧ L.a.length = T ∧
+  0 < bound ∧
+  (∀ i ∈ L.h, i < bound) ∧
+  (∀ i ∈ L.s, i < bound) ∧
+  (∀ i ∈ L.a, i < bound)
+
+theorem Layer.WFFull.mono {M : TM} {T : Nat} {L : Layer} {b₁ b₂ : Nat}
+    (hL : Layer.WFFull M T L b₁) (hb : b₁ ≤ b₂) : Layer.WFFull M T L b₂ := by
+  rcases hL with ⟨hhL, hsL, haL, hpos, hh, hs, ha⟩
+  refine ⟨hhL, hsL, haL, Nat.lt_of_lt_of_le hpos hb, ?_, ?_, ?_⟩
+  · exact fun i hi => Nat.lt_of_lt_of_le (hh i hi) hb
+  · exact fun i hi => Nat.lt_of_lt_of_le (hs i hi) hb
+  · exact fun i hi => Nat.lt_of_lt_of_le (ha i hi) hb
+
+theorem litW_wf {m : Nat} (a : Nat) (b : Bool) (gs : List Gate)
+    (hgs : GatesWF m gs) (ha : a < gs.length) :
+    let (idx, gs') := litW a b gs
+    GatesWF m gs' ∧ gs.length ≤ gs'.length ∧ idx < gs'.length := by
+  cases b with
+  | false => exact cNot_wf a gs hgs ha
+  | true => exact ⟨hgs, le_refl _, ha⟩
+
+theorem initLayer_wf (M : TM) (n m T : Nat) (gs : List Gate) (hgs : GatesWF m gs) :
+    let (L, gs') := initLayer M n m T gs
+    GatesWF m gs' ∧ gs.length ≤ gs'.length ∧ Layer.WFFull M T L gs'.length := by
+  unfold initLayer
+  have hh_step := cb_wf_mapM (m := m) (List.range T)
+    (fun i => emit (.const (i == 0)))
+    (fun i _ s hs => emit_wf_at (.const (i == 0)) s hs trivial (fun _ h => by cases h))
+    gs hgs
+  cases hh_eq : (List.range T).mapM (fun i => emit (.const (i == 0))) gs with
+  | mk h gs1 =>
+    rw [hh_eq] at hh_step
+    rcases hh_step with ⟨hgs1, hlen1, hlen_h, hh_bound⟩
+    have hs_step := cb_wf_mapM (m := m) (List.range M.Q)
+      (fun q => emit (.const (q == M.q0)))
+      (fun q _ s hs => emit_wf_at (.const (q == M.q0)) s hs trivial (fun _ h => by cases h))
+      gs1 hgs1
+    cases hs_eq : (List.range M.Q).mapM (fun q => emit (.const (q == M.q0))) gs1 with
+    | mk s gs2 =>
+      rw [hs_eq] at hs_step
+      rcases hs_step with ⟨hgs2, hlen2, hlen_s, hs_bound⟩
+      have ha_step := cb_wf_mapM (m := m) (List.range T)
+        (fun i => if i < n then emit (.input i)
+                  else if i < n + m then emit (.witness (i - n))
+                  else emit (.const false))
+        (fun i _ st hst => by
+          split_ifs with h1 h2
+          · exact emit_wf_at (.input i) st hst trivial (fun _ h => by cases h)
+          · exact emit_wf_at (.witness (i - n)) st hst trivial (fun j hj => by
+              cases hj; omega)
+          · exact emit_wf_at (.const false) st hst trivial (fun _ h => by cases h))
+        gs2 hgs2
+      cases ha_eq : (List.range T).mapM
+          (fun i => if i < n then emit (.input i)
+                    else if i < n + m then emit (.witness (i - n))
+                    else emit (.const false)) gs2 with
+      | mk a gs3 =>
+        rw [ha_eq] at ha_step
+        rcases ha_step with ⟨hgs3, hlen3, hlen_a, ha_bound⟩
+        have hpos : 0 < gs3.length := by
+          have hq0_mem : M.q0 ∈ List.range M.Q := List.mem_range.mpr M.hq0
+          have hs_nonempty : 0 < s.length := by
+            rw [hlen_s, List.length_range]; exact
+              Nat.zero_lt_of_lt M.hq0
+          have hs0_mem : s[0]'hs_nonempty ∈ s := List.getElem_mem hs_nonempty
+          exact Nat.lt_of_le_of_lt (Nat.zero_le _) (Nat.lt_of_lt_of_le (hs_bound _ hs0_mem) hlen3)
+        simp only [bind, StateT.bind, pure, StateT.pure, hh_eq, hs_eq, ha_eq]
+        refine ⟨hgs3, le_trans hlen1 (le_trans hlen2 hlen3), ?_⟩
+        refine ⟨by simpa using hlen_h, by simpa using hlen_s,
+          by simpa using hlen_a, hpos, ?_, ?_, ha_bound⟩
+        · exact fun i hi => Nat.lt_of_lt_of_le (hh_bound i hi) (le_trans hlen2 hlen3)
+        · exact fun i hi => Nat.lt_of_lt_of_le (hs_bound i hi) hlen3
+
+
+theorem cb_wf_mapM_ext {m : Nat} {α : Type} (xs : List α) (f : α → CB Nat) (gs : List Gate)
+    (hgs : GatesWF m gs)
+    (hf : ∀ x ∈ xs, ∀ st, GatesWF m st → gs.length ≤ st.length →
+      let (idx, st') := f x st
+      GatesWF m st' ∧ st.length ≤ st'.length ∧ idx < st'.length) :
+    let (idxs, gs') := xs.mapM f gs
+    GatesWF m gs' ∧ gs.length ≤ gs'.length ∧
+      idxs.length = xs.length ∧ (∀ idx ∈ idxs, idx < gs'.length) := by
+  induction xs generalizing gs with
+  | nil =>
+    exact ⟨hgs, le_refl _, rfl, fun _ h => by cases h⟩
+  | cons x rest ih =>
+    have hx := hf x List.mem_cons_self gs hgs (le_refl _)
+    cases hfx : f x gs with
+    | mk idx gs1 =>
+      rw [hfx] at hx
+      rcases hx with ⟨hgs1, hlen1, hidx1⟩
+      have hrest := ih gs1 hgs1 (fun y hy st hst hle =>
+        hf y (List.mem_cons_of_mem x hy) st hst (le_trans hlen1 hle))
+      cases hfr : rest.mapM f gs1 with
+      | mk idxs gs2 =>
+        rw [hfr] at hrest
+        rcases hrest with ⟨hgs2, hlen2, hlenIdxs, hidxs2⟩
+        have hmap : (x :: rest).mapM f gs = (idx :: idxs, gs2) := by
+          simp [List.mapM_cons, bind, StateT.bind, pure, StateT.pure, hfx, hfr]
+        rw [hmap]
+        refine ⟨hgs2, le_trans hlen1 hlen2, by simp [hlenIdxs], ?_⟩
+        intro z hz
+        rcases List.mem_cons.mp hz with rfl | hz'
+        · exact Nat.lt_of_lt_of_le hidx1 hlen2
+        · exact hidxs2 z hz'
+
+theorem readBit_wf {m : Nat} (M : TM) (L : Layer) (T : Nat) (b : Bool)
+    (gs : List Gate) (hgs : GatesWF m gs) (hL : Layer.WFFull M T L gs.length) :
+    let (idx, gs') := readBit L T b gs
+    GatesWF m gs' ∧ gs.length ≤ gs'.length ∧ idx < gs'.length := by
+  unfold readBit
+  let f : Nat → CB Nat := fun i => do
+    let l ← litW (L.a.getD i 0) b
+    cAnd (L.h.getD i 0) l
+  have hmap := cb_wf_mapM_ext (m := m) (List.range T) f gs hgs
+    (fun i _ st hst hle => by
+      have hL' := hL.mono hle
+      rcases hL' with ⟨_, _, _, hpos, hh, _, ha⟩
+      have ha_i : L.a.getD i 0 < st.length := getD_lt_of_forall_mem ha hpos
+      have hh_i : L.h.getD i 0 < st.length := getD_lt_of_forall_mem hh hpos
+      have h1 := litW_wf (L.a.getD i 0) b st hst ha_i
+      cases hlit : litW (L.a.getD i 0) b st with
+      | mk l st1 =>
+        rw [hlit] at h1
+        rcases h1 with ⟨hst1, hlen1, hl1⟩
+        have hh_i1 : L.h.getD i 0 < st1.length := Nat.lt_of_lt_of_le hh_i hlen1
+        have h2 := cAnd_wf (L.h.getD i 0) l st1 hst1 hh_i1 hl1
+        cases hand : cAnd (L.h.getD i 0) l st1 with
+        | mk idx st2 =>
+          rw [hand] at h2
+          rcases h2 with ⟨hst2, hlen2, hidx2⟩
+          change match (do let l ← litW (L.a.getD i 0) b; cAnd (L.h.getD i 0) l) st with
+            | (idx, st') => GatesWF m st' ∧ st.length ≤ st'.length ∧ idx < st'.length
+          simp only [bind, StateT.bind, hlit, hand]
+          exact ⟨hst2, le_trans hlen1 hlen2, hidx2⟩)
+  cases hm : (List.range T).mapM f gs with
+  | mk ts gs1 =>
+    rw [hm] at hmap
+    rcases hmap with ⟨hgs1, hlen1, _, hts⟩
+    have hbo := bigOr_wf ts gs1 hgs1 hts
+    cases hbo_eq : bigOr ts gs1 with
+    | mk idx gs2 =>
+      rw [hbo_eq] at hbo
+      rcases hbo with ⟨hgs2, hlen2, hidx2⟩
+      change match ((List.range T).mapM f >>= fun ts => bigOr ts) gs with
+        | (idx, gs') => GatesWF m gs' ∧ gs.length ≤ gs'.length ∧ idx < gs'.length
+      simp only [bind, StateT.bind, hm, hbo_eq]
+      exact ⟨hgs2, le_trans hlen1 hlen2, hidx2⟩
+
+theorem condWire_wf {m : Nat} (M : TM) (T : Nat) (L : Layer) (r0 r1 : Nat)
+    (P : Nat → Bool → Bool) (gs : List Gate) (hgs : GatesWF m gs)
+    (hL : Layer.WFFull M T L gs.length) (hr0 : r0 < gs.length) (hr1 : r1 < gs.length) :
+    let (idx, gs') := condWire M L r0 r1 P gs
+    GatesWF m gs' ∧ gs.length ≤ gs'.length ∧ idx < gs'.length := by
+  unfold condWire
+  let pairs := ((List.range M.Q).flatMap
+    (fun q => [(q, false), (q, true)])).filter (fun p => P p.1 p.2)
+  let f : Nat × Bool → CB Nat := fun p => cAnd (L.s.getD p.1 0) (if p.2 then r1 else r0)
+  have hmap := cb_wf_mapM_ext (m := m) pairs f gs hgs
+    (fun p _ st hst hle => by
+      have hL' := hL.mono hle
+      rcases hL' with ⟨_, _, _, hpos, _, hs, _⟩
+      have hs_p : L.s.getD p.1 0 < st.length := getD_lt_of_forall_mem hs hpos
+      have hr_p : (if p.2 then r1 else r0) < st.length := by
+        split_ifs <;> exact Nat.lt_of_lt_of_le (by assumption) hle
+      exact cAnd_wf (L.s.getD p.1 0) (if p.2 then r1 else r0) st hst hs_p hr_p)
+  cases hm : pairs.mapM f gs with
+  | mk ts gs1 =>
+    rw [hm] at hmap
+    rcases hmap with ⟨hgs1, hlen1, _, hts⟩
+    have hbo := bigOr_wf ts gs1 hgs1 hts
+    cases hbo_eq : bigOr ts gs1 with
+    | mk idx gs2 =>
+      rw [hbo_eq] at hbo
+      rcases hbo with ⟨hgs2, hlen2, hidx2⟩
+      change match (pairs.mapM f >>= fun ts => bigOr ts) gs with
+        | (idx, gs') => GatesWF m gs' ∧ gs.length ≤ gs'.length ∧ idx < gs'.length
+      simp only [bind, StateT.bind, hm, hbo_eq]
+      exact ⟨hgs2, le_trans hlen1 hlen2, hidx2⟩
+
+
+theorem cb_wf_bind' {m : Nat} {α β : Type} (c : CB α) (f : α → CB β) (gs : List Gate)
+    (P : α → List Gate → Prop) (Q : β → List Gate → Prop)
+    (hc : let (a, gs1) := c gs; GatesWF m gs1 ∧ gs.length ≤ gs1.length ∧ P a gs1)
+    (hf : ∀ a gs1, GatesWF m gs1 → gs.length ≤ gs1.length → P a gs1 →
+      let (b, gs2) := f a gs1; GatesWF m gs2 ∧ gs1.length ≤ gs2.length ∧ Q b gs2) :
+    let (b, gs2) := (c >>= f) gs
+    GatesWF m gs2 ∧ gs.length ≤ gs2.length ∧ Q b gs2 := by
+  cases h1 : c gs with
+  | mk a gs1 =>
+    rw [h1] at hc
+    rcases hc with ⟨hgs1, hlen1, hP⟩
+    have h2 := hf a gs1 hgs1 hlen1 hP
+    cases h2eq : f a gs1 with
+    | mk b gs2 =>
+      rw [h2eq] at h2
+      rcases h2 with ⟨hgs2, hlen2, hQ⟩
+      change match (c >>= f) gs with
+        | (b, gs2) => GatesWF m gs2 ∧ gs.length ≤ gs2.length ∧ Q b gs2
+      simp only [bind, StateT.bind, h1, h2eq]
+      exact ⟨hgs2, le_trans hlen1 hlen2, hQ⟩
+
+private theorem stepLayer_tapeCell_wf {m : Nat} (M : TM) (T : Nat) (L : Layer)
+    (wr i : Nat) (gs : List Gate) (hgs : GatesWF m gs)
+    (hL : Layer.WFFull M T L gs.length) (hwr : wr < gs.length) :
+    let (idx, gs') := (do
+      let nh ← cNot (L.h.getD i 0)
+      let keep ← cAnd nh (L.a.getD i 0)
+      let wrt ← cAnd (L.h.getD i 0) wr
+      cOr keep wrt) gs
+    GatesWF m gs' ∧ gs.length ≤ gs'.length ∧ idx < gs'.length := by
+  have hh_i : L.h.getD i 0 < gs.length := getD_lt_of_forall_mem hL.2.2.2.2.1 hL.2.2.2.1
+  have ha_i : L.a.getD i 0 < gs.length := getD_lt_of_forall_mem hL.2.2.2.2.2.2 hL.2.2.2.1
+  refine cb_wf_bind' (cNot (L.h.getD i 0))
+    (fun nh => do
+      let keep ← cAnd nh (L.a.getD i 0)
+      let wrt ← cAnd (L.h.getD i 0) wr
+      cOr keep wrt)
+    gs (fun nh st => nh < st.length) (fun idx st => idx < st.length)
+    (cNot_wf (L.h.getD i 0) gs hgs hh_i) ?_
+  intro nh st1 hst1 hlen1 hnh
+  refine cb_wf_bind' (cAnd nh (L.a.getD i 0))
+    (fun keep => do
+      let wrt ← cAnd (L.h.getD i 0) wr
+      cOr keep wrt)
+    st1 (fun keep st => keep < st.length) (fun idx st => idx < st.length)
+    (cAnd_wf nh (L.a.getD i 0) st1 hst1 hnh (Nat.lt_of_lt_of_le ha_i hlen1)) ?_
+  intro keep st2 hst2 hlen2 hkeep
+  refine cb_wf_bind' (cAnd (L.h.getD i 0) wr)
+    (fun wrt => cOr keep wrt)
+    st2 (fun wrt st => wrt < st.length) (fun idx st => idx < st.length)
+    (cAnd_wf (L.h.getD i 0) wr st2 hst2 (Nat.lt_of_lt_of_le hh_i (le_trans hlen1 hlen2))
+      (Nat.lt_of_lt_of_le hwr (le_trans hlen1 hlen2))) ?_
+  intro wrt st3 hst3 hlen3 hwrt
+  exact cOr_wf keep wrt st3 hst3 (Nat.lt_of_lt_of_le hkeep hlen3) hwrt
+
+private theorem stepLayer_headCell_wf {m : Nat} (M : TM) (T : Nat) (L : Layer)
+    (mvL mvR mvS i : Nat) (gs : List Gate) (hgs : GatesWF m gs)
+    (hL : Layer.WFFull M T L gs.length)
+    (hmvL : mvL < gs.length) (hmvR : mvR < gs.length) (hmvS : mvS < gs.length) :
+    let (idx, gs') := (do
+      let st ← cAnd (L.h.getD i 0) mvS
+      let fromL ← if i = 0 then emit (.const false) else cAnd (L.h.getD (i - 1) 0) mvR
+      let fromR ← if i + 1 < T then cAnd (L.h.getD (i + 1) 0) mvL else emit (.const false)
+      let edge ← if i = 0 then cAnd (L.h.getD 0 0) mvL
+        else if i + 1 = T then cAnd (L.h.getD i 0) mvR else emit (.const false)
+      bigOr [st, fromL, fromR, edge]) gs
+    GatesWF m gs' ∧ gs.length ≤ gs'.length ∧ idx < gs'.length := by
+  have hh_any : ∀ k, L.h.getD k 0 < gs.length := fun k =>
+    getD_lt_of_forall_mem hL.2.2.2.2.1 hL.2.2.2.1
+  refine cb_wf_bind' (cAnd (L.h.getD i 0) mvS)
+    (fun st => do
+      let fromL ← if i = 0 then emit (.const false) else cAnd (L.h.getD (i - 1) 0) mvR
+      let fromR ← if i + 1 < T then cAnd (L.h.getD (i + 1) 0) mvL else emit (.const false)
+      let edge ← if i = 0 then cAnd (L.h.getD 0 0) mvL
+        else if i + 1 = T then cAnd (L.h.getD i 0) mvR else emit (.const false)
+      bigOr [st, fromL, fromR, edge])
+    gs (fun w st => w < st.length) (fun idx st => idx < st.length)
+    (cAnd_wf (L.h.getD i 0) mvS gs hgs (hh_any i) hmvS) ?_
+  intro w_st st1 hst1 hlen1 hw_st
+  have hcont1 : ∀ fromL st2, GatesWF m st2 → st1.length ≤ st2.length → fromL < st2.length →
+      let (idx, st') := (do
+        let fromR ← if i + 1 < T then cAnd (L.h.getD (i + 1) 0) mvL else emit (.const false)
+        let edge ← if i = 0 then cAnd (L.h.getD 0 0) mvL
+          else if i + 1 = T then cAnd (L.h.getD i 0) mvR else emit (.const false)
+        bigOr [w_st, fromL, fromR, edge]) st2
+      GatesWF m st' ∧ st2.length ≤ st'.length ∧ idx < st'.length := by
+    intro fromL st2 hst2 hlen2 hfl
+    have h12 := le_trans hlen1 hlen2
+    have hcont2 : ∀ fromR st3, GatesWF m st3 → st2.length ≤ st3.length → fromR < st3.length →
+        let (idx, st') := (do
+          let edge ← if i = 0 then cAnd (L.h.getD 0 0) mvL
+            else if i + 1 = T then cAnd (L.h.getD i 0) mvR else emit (.const false)
+          bigOr [w_st, fromL, fromR, edge]) st3
+        GatesWF m st' ∧ st3.length ≤ st'.length ∧ idx < st'.length := by
+      intro fromR st3 hst3 hlen3 hfr
+      have h13 := le_trans h12 hlen3
+      have hcont3 : ∀ edge st4, GatesWF m st4 → st3.length ≤ st4.length → edge < st4.length →
+          let (idx, st') := bigOr [w_st, fromL, fromR, edge] st4
+          GatesWF m st' ∧ st4.length ≤ st'.length ∧ idx < st'.length := by
+        intro edge st4 hst4 hlen4 hed
+        refine bigOr_wf [w_st, fromL, fromR, edge] st4 hst4 ?_
+        intro z hz
+        simp only [List.mem_cons, List.not_mem_nil, or_false] at hz
+        rcases hz with rfl | rfl | rfl | rfl
+        · exact Nat.lt_of_lt_of_le hw_st (le_trans hlen2 (le_trans hlen3 hlen4))
+        · exact Nat.lt_of_lt_of_le hfl (le_trans hlen3 hlen4)
+        · exact Nat.lt_of_lt_of_le hfr hlen4
+        · exact hed
+      dsimp only
+      split_ifs
+      · exact cb_wf_bind' (cAnd (L.h.getD 0 0) mvL) (fun edge => bigOr [w_st, fromL, fromR, edge])
+          st3 (fun w st => w < st.length) (fun idx st => idx < st.length)
+          (cAnd_wf _ _ st3 hst3 (Nat.lt_of_lt_of_le (hh_any 0) h13)
+            (Nat.lt_of_lt_of_le hmvL h13)) hcont3
+      · exact cb_wf_bind' (cAnd (L.h.getD i 0) mvR) (fun edge => bigOr [w_st, fromL, fromR, edge])
+          st3 (fun w st => w < st.length) (fun idx st => idx < st.length)
+          (cAnd_wf _ _ st3 hst3 (Nat.lt_of_lt_of_le (hh_any i) h13)
+            (Nat.lt_of_lt_of_le hmvR h13)) hcont3
+      · exact cb_wf_bind' (emit (.const false)) (fun edge => bigOr [w_st, fromL, fromR, edge])
+          st3 (fun w st => w < st.length) (fun idx st => idx < st.length)
+          (emit_wf_at (.const false) st3 hst3 trivial (fun _ h => by cases h)) hcont3
+    dsimp only
+    by_cases hlt : i + 1 < T
+    · simp only [ite_eq_left hlt]
+      exact cb_wf_bind' (cAnd (L.h.getD (i + 1) 0) mvL)
+        (fun fromR => do
+          let edge ← if i = 0 then cAnd (L.h.getD 0 0) mvL
+            else if i + 1 = T then cAnd (L.h.getD i 0) mvR else emit (.const false)
+          bigOr [w_st, fromL, fromR, edge])
+        st2 (fun w st => w < st.length) (fun idx st => idx < st.length)
+        (cAnd_wf _ _ st2 hst2 (Nat.lt_of_lt_of_le (hh_any (i + 1)) h12)
+          (Nat.lt_of_lt_of_le hmvL h12)) hcont2
+    · simp only [ite_eq_right hlt]
+      exact cb_wf_bind' (emit (.const false))
+        (fun fromR => do
+          let edge ← if i = 0 then cAnd (L.h.getD 0 0) mvL
+            else if i + 1 = T then cAnd (L.h.getD i 0) mvR else emit (.const false)
+          bigOr [w_st, fromL, fromR, edge])
+        st2 (fun w st => w < st.length) (fun idx st => idx < st.length)
+        (emit_wf_at (.const false) st2 hst2 trivial (fun _ h => by cases h)) hcont2
+  dsimp only
+  by_cases hi0 : i = 0
+  · have h := cb_wf_bind' (emit (.const false))
+      (fun fromL => do
+        let fromR ← if i + 1 < T then cAnd (L.h.getD (i + 1) 0) mvL else emit (.const false)
+        let edge ← if i = 0 then cAnd (L.h.getD 0 0) mvL
+          else if i + 1 = T then cAnd (L.h.getD i 0) mvR else emit (.const false)
+        bigOr [w_st, fromL, fromR, edge])
+      st1 (fun w st => w < st.length) (fun idx st => idx < st.length)
+      (emit_wf_at (.const false) st1 hst1 trivial (fun _ h => by cases h)) hcont1
+    simpa [hi0] using h
+  · have h := cb_wf_bind' (cAnd (L.h.getD (i - 1) 0) mvR)
+      (fun fromL => do
+        let fromR ← if i + 1 < T then cAnd (L.h.getD (i + 1) 0) mvL else emit (.const false)
+        let edge ← if i = 0 then cAnd (L.h.getD 0 0) mvL
+          else if i + 1 = T then cAnd (L.h.getD i 0) mvR else emit (.const false)
+        bigOr [w_st, fromL, fromR, edge])
+      st1 (fun w st => w < st.length) (fun idx st => idx < st.length)
+      (cAnd_wf _ _ st1 hst1 (Nat.lt_of_lt_of_le (hh_any (i - 1)) hlen1)
+        (Nat.lt_of_lt_of_le hmvR hlen1)) hcont1
+    simpa [hi0] using h
+
+theorem cb_wf_bind_step {α β : Type} {m : Nat} {a : CB α} {f : α → CB β} {gs : List Gate}
+    {P : α → List Gate → Prop} {Q : β → List Gate → Prop}
+    (ha : let (x, gs1) := a gs; GatesWF m gs1 ∧ gs.length ≤ gs1.length ∧ P x gs1)
+    (hf : ∀ x gs1, GatesWF m gs1 → gs.length ≤ gs1.length → P x gs1 →
+      let (y, gs2) := f x gs1; GatesWF m gs2 ∧ gs1.length ≤ gs2.length ∧ Q y gs2) :
+    let (y, gs2) := (a >>= f) gs
+    GatesWF m gs2 ∧ gs.length ≤ gs2.length ∧ Q y gs2 :=
+  cb_wf_bind' a f gs P Q ha hf
+
+theorem cb_bind_eq {α β : Type} {a : CB α} {f : α → CB β} {gs : List Gate}
+    {x : α} {gs1 : List Gate} (h : a gs = (x, gs1)) :
+    (a >>= f) gs = f x gs1 := by
+  change (match a gs with | (x', gs') => f x' gs') = f x gs1
+  rw [h]
+
+theorem stepLayer_wf {m : Nat} (M : TM) (T : Nat) (L : Layer)
+    (gs : List Gate) (hgs : GatesWF m gs) (hL : Layer.WFFull M T L gs.length) :
+    let (L', gs') := stepLayer M T L gs
+    GatesWF m gs' ∧ gs.length ≤ gs'.length ∧ Layer.WFFull M T L' gs'.length := by
+  unfold stepLayer
+  have h1 := readBit_wf M L T false gs hgs hL
+  rcases h_r0 : readBit L T false gs with ⟨r0, gs1⟩
+  rw [cb_bind_eq h_r0]; rw [h_r0] at h1
+  rcases h1 with ⟨hgs1, hlen1, hr0⟩
+  have hL1 := hL.mono hlen1
+  have h2 := readBit_wf M L T true gs1 hgs1 hL1
+  rcases h_r1 : readBit L T true gs1 with ⟨r1, gs2⟩
+  rw [cb_bind_eq h_r1]; rw [h_r1] at h2
+  rcases h2 with ⟨hgs2, hlen2, hr1⟩
+  have hL2 := hL1.mono hlen2
+  have hr0_2 := Nat.lt_of_lt_of_le hr0 hlen2
+  have h3 := cb_wf_mapM_ext (m := m) (List.range M.Q)
+    (fun q' => condWire M L r0 r1 (fun q b => (M.δ q b).1 == q')) gs2 hgs2
+    (fun q' _ st hst hle =>
+      condWire_wf M T L r0 r1 (fun q b => (M.δ q b).1 == q') st hst (hL2.mono hle)
+        (Nat.lt_of_lt_of_le hr0_2 hle) (Nat.lt_of_lt_of_le hr1 hle))
+  rcases h_s' : (List.range M.Q).mapM
+    (fun q' => condWire M L r0 r1 (fun q b => (M.δ q b).1 == q')) gs2 with ⟨s', gs3⟩
+  rw [cb_bind_eq h_s']; rw [h_s'] at h3
+  rcases h3 with ⟨hgs3, hlen3, hlen_s', hs'_bound⟩
+  have hL3 := hL2.mono hlen3
+  have hr0_3 := Nat.lt_of_lt_of_le hr0_2 hlen3
+  have hr1_3 := Nat.lt_of_lt_of_le hr1 hlen3
+  have h4 := condWire_wf M T L r0 r1 (fun q b => (M.δ q b).2.1) gs3 hgs3 hL3 hr0_3 hr1_3
+  rcases h_wr : condWire M L r0 r1 (fun q b => (M.δ q b).2.1) gs3 with ⟨wr, gs4⟩
+  rw [cb_bind_eq h_wr]; rw [h_wr] at h4
+  rcases h4 with ⟨hgs4, hlen4, hwr⟩
+  have hL4 := hL3.mono hlen4
+  have hr0_4 := Nat.lt_of_lt_of_le hr0_3 hlen4
+  have hr1_4 := Nat.lt_of_lt_of_le hr1_3 hlen4
+  have h5 := condWire_wf M T L r0 r1 (fun q b => (M.δ q b).2.2 == .L) gs4 hgs4 hL4 hr0_4 hr1_4
+  rcases h_mvL : condWire M L r0 r1 (fun q b => (M.δ q b).2.2 == .L) gs4 with ⟨mvL, gs5⟩
+  rw [cb_bind_eq h_mvL]; rw [h_mvL] at h5
+  rcases h5 with ⟨hgs5, hlen5, hmvL⟩
+  have hL5 := hL4.mono hlen5
+  have hr0_5 := Nat.lt_of_lt_of_le hr0_4 hlen5
+  have hr1_5 := Nat.lt_of_lt_of_le hr1_4 hlen5
+  have h6 := condWire_wf M T L r0 r1 (fun q b => (M.δ q b).2.2 == .R) gs5 hgs5 hL5 hr0_5 hr1_5
+  rcases h_mvR : condWire M L r0 r1 (fun q b => (M.δ q b).2.2 == .R) gs5 with ⟨mvR, gs6⟩
+  rw [cb_bind_eq h_mvR]; rw [h_mvR] at h6
+  rcases h6 with ⟨hgs6, hlen6, hmvR⟩
+  have hL6 := hL5.mono hlen6
+  have hr0_6 := Nat.lt_of_lt_of_le hr0_5 hlen6
+  have hr1_6 := Nat.lt_of_lt_of_le hr1_5 hlen6
+  have h7 := condWire_wf M T L r0 r1 (fun q b => (M.δ q b).2.2 == .S) gs6 hgs6 hL6 hr0_6 hr1_6
+  rcases h_mvS : condWire M L r0 r1 (fun q b => (M.δ q b).2.2 == .S) gs6 with ⟨mvS, gs7⟩
+  rw [cb_bind_eq h_mvS]; rw [h_mvS] at h7
+  rcases h7 with ⟨hgs7, hlen7, hmvS⟩
+  have hL7 := hL6.mono hlen7
+  have hwr_7 := Nat.lt_of_lt_of_le hwr (le_trans hlen5 (le_trans hlen6 hlen7))
+  have hmvL_7 := Nat.lt_of_lt_of_le hmvL (le_trans hlen6 hlen7)
+  have hmvR_7 := Nat.lt_of_lt_of_le hmvR hlen7
+  have h8 := cb_wf_mapM_ext (m := m) (List.range T)
+    (fun i => do
+      let nh ← cNot (L.h.getD i 0)
+      let keep ← cAnd nh (L.a.getD i 0)
+      let wrt ← cAnd (L.h.getD i 0) wr
+      cOr keep wrt) gs7 hgs7
+    (fun i _ st hst hle =>
+      stepLayer_tapeCell_wf M T L wr i st hst (hL7.mono hle)
+        (Nat.lt_of_lt_of_le hwr_7 hle))
+  rcases h_a' : (List.range T).mapM (m := CB)
+    (fun i => do
+      let nh ← cNot (L.h.getD i 0)
+      let keep ← cAnd nh (L.a.getD i 0)
+      let wrt ← cAnd (L.h.getD i 0) wr
+      cOr keep wrt) gs7 with ⟨a', gs8⟩
+  rw [cb_bind_eq h_a']; rw [h_a'] at h8
+  rcases h8 with ⟨hgs8, hlen8, hlen_a', ha'_bound⟩
+  have hL8 := hL7.mono hlen8
+  have hmvL_8 := Nat.lt_of_lt_of_le hmvL_7 hlen8
+  have hmvR_8 := Nat.lt_of_lt_of_le hmvR_7 hlen8
+  have hmvS_8 := Nat.lt_of_lt_of_le hmvS hlen8
+  have h9 := cb_wf_mapM_ext (m := m) (List.range T)
+    (fun i => do
+      let st ← cAnd (L.h.getD i 0) mvS
+      let fromL ← if i = 0 then emit (.const false) else cAnd (L.h.getD (i - 1) 0) mvR
+      let fromR ← if i + 1 < T then cAnd (L.h.getD (i + 1) 0) mvL else emit (.const false)
+      let edge ← if i = 0 then cAnd (L.h.getD 0 0) mvL
+        else if i + 1 = T then cAnd (L.h.getD i 0) mvR else emit (.const false)
+      bigOr [st, fromL, fromR, edge]) gs8 hgs8
+    (fun i _ st hst hle =>
+      stepLayer_headCell_wf M T L mvL mvR mvS i st hst (hL8.mono hle)
+        (Nat.lt_of_lt_of_le hmvL_8 hle) (Nat.lt_of_lt_of_le hmvR_8 hle)
+        (Nat.lt_of_lt_of_le hmvS_8 hle))
+  rcases h_h' : (List.range T).mapM (m := CB)
+    (fun i => do
+      let st ← cAnd (L.h.getD i 0) mvS
+      let fromL ← if i = 0 then emit (.const false) else cAnd (L.h.getD (i - 1) 0) mvR
+      let fromR ← if i + 1 < T then cAnd (L.h.getD (i + 1) 0) mvL else emit (.const false)
+      let edge ← if i = 0 then cAnd (L.h.getD 0 0) mvL
+        else if i + 1 = T then cAnd (L.h.getD i 0) mvR else emit (.const false)
+      bigOr [st, fromL, fromR, edge]) gs8 with ⟨h', gs9⟩
+  rw [cb_bind_eq h_h']; rw [h_h'] at h9
+  rcases h9 with ⟨hgs9, hlen9, hlen_h', hh'_bound⟩
+  have hlen_3_9 : gs3.length ≤ gs9.length := by omega
+  refine ⟨hgs9, by omega, ?_⟩
+  refine ⟨by simpa using hlen_h', by simpa using hlen_s', by simpa using hlen_a',
+    Nat.lt_of_lt_of_le hL8.2.2.2.1 hlen9, hh'_bound, ?_, ?_⟩
+  · exact fun i hi => Nat.lt_of_lt_of_le (hs'_bound i hi) hlen_3_9
+  · exact fun i hi => Nat.lt_of_lt_of_le (ha'_bound i hi) hlen9
+
+
+theorem runLayers_wf {m : Nat} (M : TM) (T : Nat) (steps : Nat) (L : Layer)
+    (gs : List Gate) (hgs : GatesWF m gs) (hL : Layer.WFFull M T L gs.length) :
+    let (L', gs') := runLayers M T steps L gs
+    GatesWF m gs' ∧ gs.length ≤ gs'.length ∧ Layer.WFFull M T L' gs'.length := by
+  induction steps generalizing L gs with
+  | zero =>
+    exact ⟨hgs, le_refl _, hL⟩
+  | succ t ih =>
+    have hstep := stepLayer_wf M T L gs hgs hL
+    cases hs : stepLayer M T L gs with
+    | mk L1 gs1 =>
+      rw [hs] at hstep
+      rcases hstep with ⟨hgs1, hlen1, hL1⟩
+      have hrun := ih L1 gs1 hgs1 hL1
+      cases hr : runLayers M T t L1 gs1 with
+      | mk L2 gs2 =>
+        rw [hr] at hrun
+        rcases hrun with ⟨hgs2, hlen2, hL2⟩
+        simpa [runLayers, bind, StateT.bind, hs, hr] using
+          And.intro hgs2 (And.intro (le_trans hlen1 hlen2) hL2)
 
 theorem tableau_wf (M : TM) (n m T : Nat) :
     (tableauCircuit M n m T).WellFormed m := by
-  sorry
+  have h0 : GatesWF m [] := gatesWF_empty m
+  have hinit := initLayer_wf M n m T [] h0
+  cases hi : initLayer M n m T [] with
+  | mk L0 gs1 =>
+    rw [hi] at hinit
+    rcases hinit with ⟨hgs1, _, hL0⟩
+    have hrun := runLayers_wf M T T L0 gs1 hgs1 hL0
+    cases hr : runLayers M T T L0 gs1 with
+    | mk L gs2 =>
+      rw [hr] at hrun
+      rcases hrun with ⟨hgs2, _, hL⟩
+      have hcirc : tableauCircuit M n m T = { gates := gs2, output := L.s.getD M.qAcc 0 } := by
+        unfold tableauCircuit
+        simp only [bind, StateT.bind, hi, hr]
+      rw [hcirc]
+      refine ⟨hgs2.1, hgs2.2, ?_⟩
+      rcases hL with ⟨_, _, _, hpos, _, hs, _⟩
+      exact getD_lt_of_forall_mem hs hpos
+
+theorem emit_size (g : Gate) (gs : List Gate) :
+    (emit g gs).2.length = gs.length + 1 := by
+  simp [emit]
+
+theorem cAnd_size (a b : Nat) (gs : List Gate) :
+    (cAnd a b gs).2.length = gs.length + 1 := by
+  simp [cAnd, emit]
+
+theorem cOr_size (a b : Nat) (gs : List Gate) :
+    (cOr a b gs).2.length = gs.length + 1 := by
+  simp [cOr, emit]
+
+theorem cNot_size (a : Nat) (gs : List Gate) :
+    (cNot a gs).2.length = gs.length + 1 := by
+  simp [cNot, emit]
+
+theorem litW_size (a : Nat) (b : Bool) (gs : List Gate) :
+    (litW a b gs).2.length ≤ gs.length + 1 := by
+  cases b <;> simp [litW, cNot, emit, pure, StateT.pure]
+
+theorem bigOr_size (xs : List Nat) (gs : List Gate) :
+    (bigOr xs gs).2.length ≤ gs.length + xs.length + 1 := by
+  induction xs generalizing gs with
+  | nil =>
+    simp [bigOr, emit]
+  | cons x rest ih =>
+    cases rest with
+    | nil =>
+      simp [bigOr, pure, StateT.pure]
+      omega
+    | cons y ys =>
+      have h1 := ih gs
+      cases hbo : bigOr (y :: ys) gs with
+      | mk r gs1 =>
+        have hlen1 : gs1.length ≤ gs.length + (y :: ys).length + 1 := by
+          simpa [hbo] using h1
+        have hmap : (bigOr (x :: y :: ys) gs).2.length = gs1.length + 1 := by
+          simp [bigOr, bind, StateT.bind, hbo, cOr, emit]
+        simp only [List.length_cons] at hlen1 ⊢
+        omega
+
+theorem cb_size_mapM {α β : Type} (xs : List α) (f : α → CB β) (k : Nat)
+    (hf : ∀ x ∈ xs, ∀ gs, (f x gs).2.length ≤ gs.length + k) :
+    ∀ gs, (xs.mapM f gs).2.length ≤ gs.length + xs.length * k := by
+  induction xs with
+  | nil =>
+    intro gs
+    simp [List.mapM_nil, pure, StateT.pure]
+  | cons x rest ih =>
+    intro gs
+    have hx := hf x List.mem_cons_self gs
+    cases hfx : f x gs with
+    | mk y gs1 =>
+      have hlen1 : gs1.length ≤ gs.length + k := by simpa [hfx] using hx
+      have hrest := ih (fun z hz => hf z (List.mem_cons_of_mem x hz)) gs1
+      cases hfr : rest.mapM f gs1 with
+      | mk ys gs2 =>
+        have hlen2 : gs2.length ≤ gs1.length + rest.length * k := by simpa [hfr] using hrest
+        have hmap : ((x :: rest).mapM f gs).2 = gs2 := by
+          simp [List.mapM_cons, bind, StateT.bind, pure, StateT.pure, hfx, hfr]
+        rw [hmap]
+        calc gs2.length
+          _ ≤ gs1.length + rest.length * k := hlen2
+          _ ≤ (gs.length + k) + rest.length * k := Nat.add_le_add_right hlen1 _
+          _ = gs.length + (1 + rest.length) * k := by ring
+          _ = gs.length + (x :: rest).length * k := by simp [Nat.add_comm 1 rest.length]
+
+
+theorem flatMap_pairs_length (n : Nat) :
+    ((List.range n).flatMap (fun q => [(q, false), (q, true)])).length = 2 * n := by
+  induction n with
+  | zero => simp
+  | succ k ih =>
+    rw [List.range_succ, List.flatMap_append, List.length_append, ih]
+    simp
+    omega
+
+theorem mapM_length_snd {α β : Type} (xs : List α) (f : α → CB β) (gs : List Gate) :
+    (xs.mapM f gs).1.length = xs.length := by
+  induction xs generalizing gs with
+  | nil => simp [List.mapM_nil, pure, StateT.pure]
+  | cons x rest ih =>
+    cases hfx : f x gs with
+    | mk y gs1 =>
+      have hrest := ih gs1
+      cases hfr : rest.mapM f gs1 with
+      | mk ys gs2 =>
+        have hmap : (x :: rest).mapM f gs = (y :: ys, gs2) := by
+          simp [List.mapM_cons, bind, StateT.bind, pure, StateT.pure, hfx, hfr]
+        rw [hmap]
+        simp [hfr] at hrest
+        simp [hrest]
+
+theorem initLayer_size (M : TM) (n m T : Nat) (gs : List Gate) :
+    (initLayer M n m T gs).2.length ≤ gs.length + (2 * T + M.Q) := by
+  unfold initLayer
+  have hh := cb_size_mapM (List.range T) (fun i => emit (.const (i == 0))) 1
+    (fun i _ s => by simp [emit]) gs
+  cases hh_eq : (List.range T).mapM (fun i => emit (.const (i == 0))) gs with
+  | mk h gs1 =>
+    rw [hh_eq] at hh
+    have hs := cb_size_mapM (List.range M.Q) (fun q => emit (.const (q == M.q0))) 1
+      (fun q _ s => by simp [emit]) gs1
+    cases hs_eq : (List.range M.Q).mapM (fun q => emit (.const (q == M.q0))) gs1 with
+    | mk s gs2 =>
+      rw [hs_eq] at hs
+      have ha := cb_size_mapM (List.range T)
+        (fun i => if i < n then emit (.input i)
+                  else if i < n + m then emit (.witness (i - n))
+                  else emit (.const false)) 1
+        (fun i _ st => by split_ifs <;> simp [emit]) gs2
+      cases ha_eq : (List.range T).mapM
+          (fun i => if i < n then emit (.input i)
+                    else if i < n + m then emit (.witness (i - n))
+                    else emit (.const false)) gs2 with
+      | mk a gs3 =>
+        rw [ha_eq] at ha
+        simp only [bind, StateT.bind, pure, StateT.pure, hh_eq, hs_eq, ha_eq]
+        simp only [List.length_range] at hh hs ha
+        omega
+
+theorem readBit_size (L : Layer) (T : Nat) (b : Bool) (gs : List Gate) :
+    (readBit L T b gs).2.length ≤ gs.length + 3 * T + 1 := by
+  unfold readBit
+  have hm := cb_size_mapM (List.range T)
+    (fun i => do let l ← litW (L.a.getD i 0) b; cAnd (L.h.getD i 0) l) 2
+    (fun i _ st => by
+      have h1 := litW_size (L.a.getD i 0) b st
+      cases hlit : litW (L.a.getD i 0) b st with
+      | mk l st1 =>
+        rw [hlit] at h1
+        have h2 := cAnd_size (L.h.getD i 0) l st1
+        cases hand : cAnd (L.h.getD i 0) l st1 with
+        | mk idx st2 =>
+          rw [hand] at h2
+          simp only [bind, StateT.bind, hlit, hand] at h1 h2 ⊢
+          omega) gs
+  have hmlen := mapM_length_snd (List.range T)
+    (fun i => do let l ← litW (L.a.getD i 0) b; cAnd (L.h.getD i 0) l) gs
+  cases hm_eq : (List.range T).mapM (m := CB)
+      (fun i => do let l ← litW (L.a.getD i 0) b; cAnd (L.h.getD i 0) l) gs with
+  | mk ts gs1 =>
+    rw [hm_eq] at hm hmlen
+    have hbo := bigOr_size ts gs1
+    cases hbo_eq : bigOr ts gs1 with
+    | mk idx gs2 =>
+      rw [hbo_eq] at hbo
+      rw [cb_bind_eq hm_eq, hbo_eq]
+      simp only [List.length_range] at hm hmlen
+      dsimp at hbo ⊢
+      omega
+
+theorem condWire_size (M : TM) (L : Layer) (r0 r1 : Nat)
+    (P : Nat → Bool → Bool) (gs : List Gate) :
+    (condWire M L r0 r1 P gs).2.length ≤ gs.length + 4 * M.Q + 1 := by
+  unfold condWire
+  let pairs := ((List.range M.Q).flatMap
+    (fun q => [(q, false), (q, true)])).filter (fun p => P p.1 p.2)
+  have hpairs_len : pairs.length ≤ 2 * M.Q := by
+    calc pairs.length
+      _ ≤ ((List.range M.Q).flatMap (fun q =>
+        [(q, false), (q, true)])).length := List.length_filter_le _ _
+      _ = 2 * M.Q := flatMap_pairs_length M.Q
+  have hm := cb_size_mapM pairs
+    (fun p => cAnd (L.s.getD p.1 0) (if p.2 then r1 else r0)) 1
+    (fun p _ st => by simp [cAnd, emit]) gs
+  have hmlen := mapM_length_snd pairs
+    (fun p => cAnd (L.s.getD p.1 0) (if p.2 then r1 else r0)) gs
+  cases hm_eq : pairs.mapM (fun p => cAnd (L.s.getD p.1 0) (if p.2 then r1 else r0)) gs with
+  | mk ts gs1 =>
+    rw [hm_eq] at hm hmlen
+    have hbo := bigOr_size ts gs1
+    cases hbo_eq : bigOr ts gs1 with
+    | mk idx gs2 =>
+      rw [hbo_eq] at hbo
+      simp only [pairs, bind, StateT.bind,
+        hm_eq, hbo_eq] at hm hmlen hbo hpairs_len ⊢
+      omega
+
+theorem bigOr_size_tight (xs : List Nat) (gs : List Gate) :
+    (bigOr xs gs).2.length ≤ gs.length + max xs.length 1 := by
+  induction xs generalizing gs with
+  | nil => simp [bigOr, emit]
+  | cons x rest ih =>
+    cases rest with
+    | nil => simp [bigOr, pure, StateT.pure]
+    | cons y ys =>
+      have h1 := ih gs
+      cases hbo : bigOr (y :: ys) gs with
+      | mk r gs1 =>
+        rw [hbo] at h1
+        have h2 := cOr_size x r gs1
+        simp only [bigOr, bind, StateT.bind, hbo, List.length_cons] at h1 h2 ⊢
+        omega
+
+
+lemma cb_mapM_length {α β : Type} (l : List α) (f : α → CB β) (gs : List Gate) :
+    (l.mapM f gs).1.length = l.length := by
+  induction l generalizing gs with
+  | nil => simp [pure, StateT.pure]
+  | cons x xs ih =>
+    simp only [List.mapM_cons, bind, StateT.bind, pure, StateT.pure]
+    cases hf : f x gs with
+    | mk y gs1 =>
+      cases hxs : xs.mapM f gs1 with
+      | mk ys gs2 =>
+        have hlen := ih gs1
+        rw [hxs] at hlen
+        simp [hxs, hlen]
+
+theorem condWire_size_tight (M : TM) (L : Layer) (r0 r1 : Nat)
+    (P : Nat → Bool → Bool) (gs : List Gate) :
+    (condWire M L r0 r1 P gs).2.length ≤ gs.length + 4 * M.Q := by
+  unfold condWire
+  let pairs := (List.range M.Q).flatMap
+    (fun q => [(q, false), (q, true)]) |>.filter (fun p => P p.1 p.2)
+  have hpairs : pairs.length ≤ 2 * M.Q := by
+    have h1 : pairs.length ≤ ((List.range M.Q).flatMap (fun q => [(q, false), (q, true)])).length :=
+      List.length_filter_le _ _
+    have h2 : ((List.range M.Q).flatMap (fun q => [(q, false), (q, true)])).length = 2 * M.Q := by
+      simp [List.length_flatMap, List.length_range]; omega
+    omega
+  have hmap := cb_size_mapM pairs (fun p => cAnd (L.s.getD p.1 0) (if p.2 then r1 else r0)) 1
+    (fun p _ st => by rw [cAnd_size]) gs
+  cases hm : pairs.mapM (fun p => cAnd (L.s.getD p.1 0) (if p.2 then r1 else r0)) gs with
+  | mk ts gs1 =>
+    rw [hm] at hmap
+    simp only at hmap
+    have hts : ts.length = pairs.length := by
+      have h := cb_mapM_length pairs (fun p => cAnd (L.s.getD p.1 0) (if p.2 then r1 else r0)) gs
+      rw [hm] at h
+      exact h
+    have hbo := bigOr_size_tight ts gs1
+    have hQ : 1 ≤ M.Q := Nat.succ_le_of_lt (Nat.lt_of_le_of_lt (Nat.zero_le _) M.hq0)
+    simp only [bind, StateT.bind]
+    change (bigOr (pairs.mapM (fun p => cAnd (L.s.getD p.1 0) (if p.2 then r1 else r0)) gs).1
+      (pairs.mapM (fun p => cAnd (L.s.getD p.1 0) (if p.2 then r1 else r0)) gs).2).2.length ≤ _
+    rw [hm]
+    simp only at hbo ⊢
+    omega
+
+lemma stepLayer_quad_bound (M : TM) :
+    4 * M.Q * M.Q + 16 * M.Q ≤ 20 * M.Q * M.Q := by
+  have hQ : 1 ≤ M.Q := Nat.succ_le_of_lt (Nat.lt_of_le_of_lt (Nat.zero_le _) M.hq0)
+  nlinarith
+
+theorem stepLayer_size (M : TM) (T : Nat) (L : Layer) (gs : List Gate) :
+    (stepLayer M T L gs).2.length ≤ gs.length + (17 * T + 4 * M.Q * M.Q + 16 * M.Q + 16) := by
+  unfold stepLayer
+  have hr0 := readBit_size L T false gs
+  cases hr0_eq : readBit L T false gs with
+  | mk r0 gs1 =>
+    rw [hr0_eq] at hr0
+    have hr1 := readBit_size L T true gs1
+    cases hr1_eq : readBit L T true gs1 with
+    | mk r1 gs2 =>
+      rw [hr1_eq] at hr1
+      have hs' := cb_size_mapM (List.range M.Q)
+        (fun q' => condWire M L r0 r1 (fun q b => (M.δ q b).1 == q')) (4 * M.Q)
+        (fun q' _ st => condWire_size_tight M L r0 r1 _ st) gs2
+      cases hs'_eq : (List.range M.Q).mapM
+          (fun q' => condWire M L r0 r1 (fun q b => (M.δ q b).1 == q')) gs2 with
+      | mk s' gs3 =>
+        rw [hs'_eq] at hs'
+        have hwr := condWire_size_tight M L r0 r1 (fun q b => (M.δ q b).2.1) gs3
+        cases hwr_eq : condWire M L r0 r1 (fun q b => (M.δ q b).2.1) gs3 with
+        | mk wr gs4 =>
+          rw [hwr_eq] at hwr
+          have hmvL := condWire_size_tight M L r0 r1 (fun q b => (M.δ q b).2.2 == .L) gs4
+          cases hmvL_eq : condWire M L r0 r1 (fun q b => (M.δ q b).2.2 == .L) gs4 with
+          | mk mvL gs5 =>
+            rw [hmvL_eq] at hmvL
+            have hmvR := condWire_size_tight M L r0 r1 (fun q b => (M.δ q b).2.2 == .R) gs5
+            cases hmvR_eq : condWire M L r0 r1 (fun q b => (M.δ q b).2.2 == .R) gs5 with
+            | mk mvR gs6 =>
+              rw [hmvR_eq] at hmvR
+              have hmvS := condWire_size_tight M L r0 r1 (fun q b => (M.δ q b).2.2 == .S) gs6
+              cases hmvS_eq : condWire M L r0 r1 (fun q b => (M.δ q b).2.2 == .S) gs6 with
+              | mk mvS gs7 =>
+                rw [hmvS_eq] at hmvS
+                let fa : Nat → CB Nat := fun i => do
+                  let nh ← cNot (L.h.getD i 0)
+                  let keep ← cAnd nh (L.a.getD i 0)
+                  let wrt ← cAnd (L.h.getD i 0) wr
+                  cOr keep wrt
+                have ha' := cb_size_mapM (List.range T) fa 4
+                  (fun i _ st => by simp [fa, bind, StateT.bind, cNot, cAnd, cOr, emit]) gs7
+                cases ha'_eq : (List.range T).mapM fa gs7 with
+                | mk a' gs8 =>
+                  rw [ha'_eq] at ha'
+                  let fh : Nat → CB Nat := fun i => do
+                    let st ← cAnd (L.h.getD i 0) mvS
+                    let fromL ← if i = 0 then emit (.const false) else cAnd (L.h.getD (i - 1) 0) mvR
+                    let fromR ← if i + 1 < T
+                      then cAnd (L.h.getD (i + 1) 0) mvL else emit (.const false)
+                    let edge ← if i = 0 then cAnd (L.h.getD 0 0) mvL
+                      else if i + 1 = T then cAnd (L.h.getD i 0) mvR else emit (.const false)
+                    bigOr [st, fromL, fromR, edge]
+                  have hh' := cb_size_mapM (List.range T) fh 7
+                    (fun i _ st0 => by
+                      dsimp only [fh]
+                      split_ifs <;> simp [bigOr, bind, StateT.bind,
+                        pure, StateT.pure, cAnd, cOr, emit]) gs8
+                  cases hh'_eq : (List.range T).mapM fh gs8 with
+                  | mk h' gs9 =>
+                    rw [hh'_eq] at hh'
+                    dsimp only [fa] at ha'_eq
+                    dsimp only [fh] at hh'_eq
+                    simp only [bind] at ha'_eq hh'_eq
+                    simp only [bind, StateT.bind, pure, StateT.pure,
+                      hr0_eq, hr1_eq, hs'_eq, hwr_eq, hmvL_eq, hmvR_eq, hmvS_eq, ha'_eq, hh'_eq]
+                    simp only [List.length_range] at hr0 hr1 hs' hwr hmvL hmvR hmvS ha' hh'
+                    nlinarith [M.hq0]
+
+theorem stepLayer_size_tight (M : TM) (T : Nat) (L : Layer) (gs : List Gate) :
+    (stepLayer M T L gs).2.length ≤ gs.length + (17 * T + 20 * M.Q * M.Q + 16) := by
+  have h1 := stepLayer_size M T L gs
+  have h2 := stepLayer_quad_bound M
+  omega
 
 theorem tableau_size (M : TM) (n m T : Nat) :
-    (tableauCircuit M n m T).gates.length ≤ (T + 1) * (8 * T + 4 * M.Q * M.Q + 16) := by
-  sorry
+    (tableauCircuit M n m T).gates.length ≤
+      (T + 1) * (17 * T + 20 * M.Q * M.Q + 16) := by
+  unfold tableauCircuit
+  have hinit := initLayer_size M n m T []
+  cases hi : initLayer M n m T [] with
+  | mk L0 gs1 =>
+    rw [hi] at hinit
+    have hrun : ∀ steps L gs,
+        (runLayers M T steps L gs).2.length ≤ gs.length + steps *
+          (17 * T + 20 * M.Q * M.Q + 16) := by
+      intro steps
+      induction steps with
+      | zero => intro L gs; simp [runLayers, pure, StateT.pure]
+      | succ t ih =>
+        intro L gs
+        have hs := stepLayer_size_tight M T L gs
+        cases hs_eq : stepLayer M T L gs with
+        | mk L1 gs' =>
+          rw [hs_eq] at hs
+          have hr := ih L1 gs'
+          cases hr_eq : runLayers M T t L1 gs' with
+          | mk L2 gs'' =>
+            rw [hr_eq] at hr
+            simp only [runLayers, bind, StateT.bind, hs_eq, hr_eq]
+            calc gs''.length
+              _ ≤ gs'.length + t * (17 * T + 20 * M.Q * M.Q + 16) := hr
+              _ ≤ (gs.length + (17 * T + 20 * M.Q * M.Q + 16))
+                + t * (17 * T + 20 * M.Q * M.Q + 16) :=
+                Nat.add_le_add_right hs _
+              _ = gs.length + (t + 1) * (17 * T + 20 * M.Q * M.Q + 16) := by ring
+    have hrT := hrun T L0 gs1
+    cases hr_eq : runLayers M T T L0 gs1 with
+    | mk L gs2 =>
+      rw [hr_eq] at hrT
+      simp only [bind, StateT.bind, hi, hr_eq, List.length_nil] at hinit hrT ⊢
+      have hQ : M.Q ≤ 4 * M.Q * M.Q := by nlinarith [M.hq0]
+      nlinarith
+
+theorem bigOr_size_nonempty (xs : List Nat) (hxs : xs ≠ []) (gs : List Gate) :
+    (bigOr xs gs).2.length ≤ gs.length + xs.length - 1 := by
+  induction xs generalizing gs with
+  | nil => contradiction
+  | cons x rest ih =>
+    cases rest with
+    | nil =>
+      simp [bigOr, pure, StateT.pure]
+    | cons y ys =>
+      have h1 := ih (by simp) gs
+      cases hbo : bigOr (y :: ys) gs with
+      | mk r gs1 =>
+        rw [hbo] at h1
+        have hmap : (bigOr (x :: y :: ys) gs).2.length = gs1.length + 1 := by
+          simp [bigOr, bind, StateT.bind, hbo, cOr, emit]
+        simp only [List.length_cons] at h1 ⊢
+        omega
+
+def evalGates (x w : List Bool) (gs : List Gate) : List Bool :=
+  gs.foldl (fun vals g => vals ++ [g.eval x w vals]) []
+
+theorem evalGates_length (x w : List Bool) (gs : List Gate) :
+    (evalGates x w gs).length = gs.length := by
+  unfold evalGates
+  have h : ∀ (gs : List Gate) (acc : List Bool),
+      (gs.foldl (fun vals g => vals ++ [g.eval x w vals]) acc).length = acc.length + gs.length := by
+    intro gs
+    induction gs with
+    | nil => intro acc; simp
+    | cons g rest ih =>
+      intro acc
+      simp only [List.foldl_cons, ih
+        (acc ++ [g.eval x w acc]), List.length_append,
+        List.length_cons, List.length_nil]
+      omega
+  simpa using h gs []
+
+theorem evalGates_append (x w : List Bool) (gs1 gs2 : List Gate) :
+    evalGates x w (gs1 ++ gs2) =
+      gs2.foldl (fun vals g => vals ++ [g.eval x w vals]) (evalGates x w gs1) := by
+  unfold evalGates
+  exact List.foldl_append
+
+theorem evalGates_snoc (x w : List Bool) (gs : List Gate) (g : Gate) :
+    evalGates x w (gs ++ [g]) = evalGates x w gs ++ [g.eval x w (evalGates x w gs)] := by
+  rw [evalGates_append]
+  rfl
+
+theorem evalGates_prefix_getD (x w : List Bool) (gs1 gs2 : List Gate) (i : Nat)
+    (hi : i < gs1.length) :
+    (evalGates x w (gs1 ++ gs2)).getD i false = (evalGates x w gs1).getD i false := by
+  induction gs2 generalizing gs1 with
+  | nil => simp
+  | cons g rest ih =>
+    have h1 : gs1 ++ (g :: rest) = (gs1 ++ [g]) ++ rest := by simp
+    rw [h1, ih (gs1 ++ [g]) (by simp; omega)]
+    rw [evalGates_snoc]
+    have hlen : i < (evalGates x w gs1).length := by rw [evalGates_length]; exact hi
+    simp [List.getD_eq_getElem?_getD, List.getElem?_append_left hlen]
+
+theorem evalGates_last_getD (x w : List Bool) (gs : List Gate) (g : Gate) :
+    (evalGates x w (gs ++ [g])).getD gs.length false = g.eval x w (evalGates x w gs) := by
+  rw [evalGates_snoc]
+  have hlen : (evalGates x w gs).length = gs.length := evalGates_length x w gs
+  simp [List.getD_eq_getElem?_getD, hlen]
+
+private theorem mapM_emit_eq {α : Type} (xs : List α) (f : α → Gate) (gs : List Gate) :
+    xs.mapM (fun a => emit (f a)) gs =
+      ((List.range xs.length).map (fun i => gs.length + i), gs ++ xs.map f) := by
+  induction xs generalizing gs with
+  | nil =>
+    simp [List.mapM, List.mapM.loop, pure, StateT.pure]
+  | cons a tl ih =>
+    simp only [List.mapM_cons, bind, StateT.bind, pure, StateT.pure, emit]
+    rw [ih (gs ++ [f a])]
+    simp only [List.length_cons, List.length_append, List.map_cons,
+      List.append_assoc, List.singleton_append]
+    rw [List.range_succ_eq_map, List.map_cons, List.map_map]
+    simp only [List.length_nil, Nat.add_zero]
+    refine Prod.ext (congrArg (gs.length :: ·) ?_) rfl
+    apply List.map_congr_left
+    intro i _
+    dsimp only [Function.comp_def]
+    omega
+
+private theorem evalGates_getD_eq (x w : List Bool) (gs : List Gate) (k : Nat)
+    (hk : k < gs.length) :
+    (evalGates x w gs).getD k false = (gs[k]).eval x w (evalGates x w (gs.take k)) := by
+  induction gs using List.reverseRecOn with
+  | nil => simp at hk
+  | append_singleton gs g ih =>
+    simp only [List.length_append, List.length_singleton] at hk
+    by_cases hlt : k < gs.length
+    · rw [evalGates_prefix_getD x w gs [g] k hlt]
+      rw [List.getElem_append_left hlt, List.take_append_of_le_length (Nat.le_of_lt hlt)]
+      exact ih hlt
+    · have heq : k = gs.length := by omega
+      subst heq
+      rw [evalGates_last_getD]
+      simp
+
+theorem initLayer_encodes (M : TM) (C : BoolCircuit) (n m T : Nat) (x w : List Bool)
+    (hx : x.length = n) (hw : w.length = m) (_ : n + m ≤ T)
+    (L0 : Layer) (gs1 rest : List Gate)
+    (hi : initLayer M n m T [] = (L0, gs1))
+    (hC : C.gates = gs1 ++ rest) :
+    Layer.Encodes M C x w T L0 { TM.init T (x ++ w) with q := M.q0 } := by
+  unfold initLayer at hi
+  simp only [bind, StateT.bind, pure, StateT.pure] at hi
+  have h1 := mapM_emit_eq (List.range T) (fun i => Gate.const (i == 0)) []
+  rw [h1] at hi
+  simp only [List.length_range, List.length_nil, Nat.zero_add, List.nil_append] at hi
+  set gh := (List.range T).map (fun i => Gate.const (i == 0)) with hgh_def
+  have h2 := mapM_emit_eq (List.range M.Q) (fun q => Gate.const (q == M.q0)) gh
+  rw [h2] at hi
+  simp only [List.length_range, List.length_map, hgh_def] at hi
+  set gs_s := gh ++ (List.range M.Q).map (fun q => Gate.const (q == M.q0)) with hgss_def
+  have h3 := mapM_emit_eq (List.range T)
+    (fun i => if i < n then Gate.input i else if i <
+      n + m then Gate.witness (i - n) else Gate.const false)
+    gs_s
+  have h3' : List.mapM (fun i =>
+      if i < n then emit (Gate.input i)
+      else if i < n + m then emit (Gate.witness (i - n))
+      else emit (Gate.const false)) (List.range T) gs_s =
+    ((List.range T).map (fun i => (T + M.Q) + i),
+      gs_s ++ (List.range T).map (fun i =>
+        if i < n then Gate.input i else if i <
+          n + m then Gate.witness (i - n) else Gate.const false)) := by
+    have hfun : (fun i =>
+        if i < n then emit (Gate.input i)
+        else if i < n + m then emit (Gate.witness (i - n))
+        else emit (Gate.const false)) =
+      (fun i => emit (if i < n then Gate.input i else if i <
+        n + m then Gate.witness (i - n) else Gate.const false)) := by
+      funext i
+      split_ifs <;> rfl
+    rw [hfun, h3]
+    simp [hgss_def, hgh_def]
+  rw [h3'] at hi
+  simp only  at hi
+  rcases hi with ⟨rfl, rfl⟩
+  have hgh_len : gh.length = T := by simp [hgh_def]
+  have hgss_len : gs_s.length = T + M.Q := by simp [hgss_def, hgh_len]
+  set ga := (List.range T).map (fun i =>
+    if i < n then Gate.input i else if i <
+      n + m then Gate.witness (i - n) else Gate.const false) with hga_def
+  have hga_len : ga.length = T := by simp [hga_def]
+  refine ⟨?_, ?_, ?_⟩
+  · intro i hiT
+    have hidx : ((List.range T).map (fun i => i)).getD i 0 = i := by
+      simp [List.getD_eq_getElem?_getD, hiT]
+    rw [hidx]
+    change (evalGates x w C.gates).getD i false = (i == 0)
+    have hlt : i < C.gates.length := by rw [hC]; simp [hgss_len, hga_len]; omega
+    rw [evalGates_getD_eq x w C.gates i hlt]
+    have hg : C.gates[i] = Gate.const (i == 0) := by
+      simp only [hC, hgss_def, List.append_assoc]
+      rw [List.getElem_append_left (by omega)]
+      simp [hgh_def]
+    rw [hg]
+    rfl
+  · intro q hq
+    have hidx : ((List.range M.Q).map (fun q => T + q)).getD q 0 = T + q := by
+      simp [List.getD_eq_getElem?_getD, hq]
+    rw [hidx]
+    change (evalGates x w C.gates).getD (T + q) false = (q == M.q0)
+    have hlt : T + q < C.gates.length := by rw [hC]; simp [hgss_len, hga_len]; omega
+    rw [evalGates_getD_eq x w C.gates (T + q) hlt]
+    have hg : C.gates[T + q] = Gate.const (q == M.q0) := by
+      simp only [hC, hgss_def, List.append_assoc]
+      rw [List.getElem_append_right (by omega)]
+      rw [List.getElem_append_left (by simp [hgh_len]; omega)]
+      simp [hgh_len]
+    rw [hg]
+    rfl
+  · intro i hiT
+    have hidx : ((List.range T).map (fun i => T + M.Q + i)).getD i 0 = T + M.Q + i := by
+      simp [List.getD_eq_getElem?_getD, hiT]
+    rw [hidx]
+    change (evalGates x w C.gates).getD (T + M.Q + i) false =
+      ((List.range T).map (fun j => (x ++ w).getD j false)).getD i false
+    have hlt : T + M.Q + i < C.gates.length := by rw [hC]; simp [hgss_len, hga_len]; omega
+    rw [evalGates_getD_eq x w C.gates (T + M.Q + i) hlt]
+    have hg : C.gates[T + M.Q + i] =
+        (if i < n then Gate.input i else if i <
+          n + m then Gate.witness (i - n) else Gate.const false) := by
+      simp only [hC, List.append_assoc]
+      rw [List.getElem_append_right (by omega)]
+      rw [List.getElem_append_left (by simp [hgss_len, hga_len]; omega)]
+      simp [hgss_len, hga_def]
+    rw [hg]
+    have hrhs : ((List.range T).map (fun j => (x ++ w).getD j false)).getD i false
+      = (x ++ w).getD i false := by
+      simp [List.getD_eq_getElem?_getD, hiT]
+    rw [hrhs]
+    split_ifs with h1 h2
+    · simp only [Gate.eval, List.getD_eq_getElem?_getD]
+      rw [List.getElem?_append_left (by omega)]
+    · simp only [Gate.eval, List.getD_eq_getElem?_getD]
+      rw [List.getElem?_append_right (by omega), hx]
+    · simp only [Gate.eval, List.getD_eq_getElem?_getD]
+      rw [List.getElem?_eq_none (by simp [hx, hw]; omega)]
+      rfl
+private theorem emit_eq (g : Gate) (gs : List Gate) :
+    emit g gs = (gs.length, gs ++ [g]) := rfl
+
+private theorem foldl_evalWires_length (x w : List Bool) (gs : List Gate) (acc : List Bool) :
+    (gs.foldl (fun vals g => vals ++ [g.eval x w vals]) acc).length = acc.length + gs.length := by
+  induction gs generalizing acc with
+  | nil => simp
+  | cons g gs ih =>
+    simp only [List.foldl_cons, ih, List.length_append, List.length_cons, List.length_nil]
+    omega
+
+private theorem foldl_evalWires_prefix (x w : List Bool) (gs : List Gate) (acc : List Bool)
+    (idx : Nat) (h : idx < acc.length) :
+    (gs.foldl (fun vals g => vals ++ [g.eval x w vals]) acc).getD
+      idx false = acc.getD idx false := by
+  induction gs generalizing acc with
+  | nil => rfl
+  | cons g gs ih =>
+    simp only [List.foldl_cons]
+    have h' : idx < (acc ++ [g.eval x w acc]).length := by simp; omega
+    rw [ih (acc ++ [g.eval x w acc]) h']
+    simp only [List.getD_eq_getElem?_getD, List.getElem?_append_left h]
+
+private theorem evalWires_prefix_getD (C : BoolCircuit) (x w : List Bool)
+    (gs rest : List Gate) (hC : C.gates = gs ++ rest) (idx : Nat) (h : idx < gs.length) :
+    (C.evalWires x w).getD idx false =
+      (gs.foldl (fun vals g => vals ++ [g.eval x w vals]) []).getD idx false := by
+  unfold BoolCircuit.evalWires
+  rw [hC, List.foldl_append]
+  apply foldl_evalWires_prefix
+  rw [foldl_evalWires_length]
+  simpa using h
+
+private theorem evalWires_last_getD (x w : List Bool) (gs : List Gate) (g : Gate) :
+    ((gs ++ [g]).foldl (fun vals g' => vals ++ [g'.eval x w vals]) []).getD gs.length false =
+      g.eval x w (gs.foldl (fun vals g' => vals ++ [g'.eval x w vals]) []) := by
+  rw [List.foldl_append, List.foldl_cons, List.foldl_nil]
+  set acc := gs.foldl (fun vals g' => vals ++ [g'.eval x w vals]) []
+  have hlen : acc.length = gs.length := by
+    dsimp [acc]
+    rw [foldl_evalWires_length]
+    simp
+  rw [← hlen]
+  simp [List.getD_eq_getElem?_getD]
+
+private theorem evalWires_emit_const (C : BoolCircuit) (x w : List Bool)
+    (b : Bool) (gs gs' rest : List Gate) (out : Nat)
+    (he : emit (.const b) gs = (out, gs'))
+    (hC : C.gates = gs' ++ rest) :
+    out = gs.length ∧ gs' = gs ++ [.const b] ∧
+    (C.evalWires x w).getD out false = b := by
+  rw [emit_eq] at he
+  injection he with hout hgs'
+  subst hout hgs'
+  refine ⟨rfl, rfl, ?_⟩
+  have h1 := evalWires_prefix_getD C x w (gs ++ [.const b]) rest hC gs.length
+    (by simp [List.length_append])
+  rw [h1, evalWires_last_getD]
+  rfl
+
+private theorem evalWires_cNot (C : BoolCircuit) (x w : List Bool)
+    (a : Nat) (gs gs' rest : List Gate) (out : Nat)
+    (ha : a < gs.length)
+    (he : cNot a gs = (out, gs'))
+    (hC : C.gates = gs' ++ rest) :
+    out = gs.length ∧ gs' = gs ++ [.not a] ∧
+    (C.evalWires x w).getD out false = !(C.evalWires x w).getD a false := by
+  dsimp [cNot] at he
+  rw [emit_eq] at he
+  injection he with hout hgs'
+  subst hout hgs'
+  refine ⟨rfl, rfl, ?_⟩
+  have h1 := evalWires_prefix_getD C x w (gs ++ [.not a]) rest hC gs.length
+    (by simp [List.length_append])
+  have hC_gs : C.gates = gs ++ ([Gate.not a] ++ rest) := by
+    simpa [List.append_assoc] using hC
+  have ha_eq := evalWires_prefix_getD C x w gs ([Gate.not a] ++ rest) hC_gs a ha
+  rw [h1, evalWires_last_getD]
+  rw [ha_eq]
+  rfl
+
+private theorem evalWires_cAnd (C : BoolCircuit) (x w : List Bool)
+    (a b : Nat) (gs gs' rest : List Gate) (out : Nat)
+    (ha : a < gs.length) (hb : b < gs.length)
+    (he : cAnd a b gs = (out, gs'))
+    (hC : C.gates = gs' ++ rest) :
+    out = gs.length ∧ gs' = gs ++ [.and a b] ∧
+    (C.evalWires x w).getD out false =
+      ((C.evalWires x w).getD a false && (C.evalWires x w).getD b false) := by
+  dsimp [cAnd] at he
+  rw [emit_eq] at he
+  injection he with hout hgs'
+  subst hout hgs'
+  refine ⟨rfl, rfl, ?_⟩
+  have h1 := evalWires_prefix_getD C x w (gs ++ [.and a b]) rest hC gs.length
+    (by simp [List.length_append])
+  have hC_gs : C.gates = gs ++ ([Gate.and a b] ++ rest) := by
+    simpa [List.append_assoc] using hC
+  have ha_eq := evalWires_prefix_getD C x w gs ([Gate.and a b] ++ rest) hC_gs a ha
+  have hb_eq := evalWires_prefix_getD C x w gs ([Gate.and a b] ++ rest) hC_gs b hb
+  rw [h1, evalWires_last_getD]
+  rw [ha_eq, hb_eq]
+  rfl
+
+private theorem evalWires_cOr (C : BoolCircuit) (x w : List Bool)
+    (a b : Nat) (gs gs' rest : List Gate) (out : Nat)
+    (ha : a < gs.length) (hb : b < gs.length)
+    (he : cOr a b gs = (out, gs'))
+    (hC : C.gates = gs' ++ rest) :
+    out = gs.length ∧ gs' = gs ++ [.or a b] ∧
+    (C.evalWires x w).getD out false =
+      ((C.evalWires x w).getD a false || (C.evalWires x w).getD b false) := by
+  dsimp [cOr] at he
+  rw [emit_eq] at he
+  injection he with hout hgs'
+  subst hout hgs'
+  refine ⟨rfl, rfl, ?_⟩
+  have h1 := evalWires_prefix_getD C x w (gs ++ [.or a b]) rest hC gs.length
+    (by simp [List.length_append])
+  have hC_gs : C.gates = gs ++ ([Gate.or a b] ++ rest) := by
+    simpa [List.append_assoc] using hC
+  have ha_eq := evalWires_prefix_getD C x w gs ([Gate.or a b] ++ rest) hC_gs a ha
+  have hb_eq := evalWires_prefix_getD C x w gs ([Gate.or a b] ++ rest) hC_gs b hb
+  rw [h1, evalWires_last_getD]
+  rw [ha_eq, hb_eq]
+  rfl
+
+private theorem evalWires_bigOr (C : BoolCircuit) (x w : List Bool)
+    (ws : List Nat) (gs gs' rest : List Gate) (out : Nat)
+    (hws : ∀ u ∈ ws, u < gs.length)
+    (hb : bigOr ws gs = (out, gs'))
+    (hC : C.gates = gs' ++ rest) :
+    out < gs'.length ∧ (∃ extra, gs' = gs ++ extra) ∧
+    (C.evalWires x w).getD out false =
+      ws.any (fun u => (C.evalWires x w).getD u false) := by
+  induction ws generalizing gs gs' rest out with
+  | nil =>
+    dsimp [bigOr] at hb
+    obtain ⟨hout, hgs', heval⟩ := evalWires_emit_const C x w false gs gs' rest out hb hC
+    refine ⟨by subst hout hgs'; simp, ⟨[.const false], hgs'⟩, ?_⟩
+    simpa using heval
+  | cons u us ih =>
+    cases us with
+    | nil =>
+      dsimp [bigOr, pure, StateT.pure] at hb
+      injection hb with hout hgs'
+      subst hout hgs'
+      refine ⟨hws u (List.Mem.head _), ⟨[], by simp⟩, ?_⟩
+      simp
+    | cons v vs =>
+      simp only [bigOr, bind, StateT.bind] at hb
+      rcases hb_rec : bigOr (v :: vs) gs with ⟨r, gs1⟩
+      rw [hb_rec] at hb
+      dsimp at hb
+      have h_tail : ∀ z ∈ (v :: vs), z < gs.length :=
+        fun z hz => hws z (List.Mem.tail _ hz)
+      have hcOr_def : gs' = gs1 ++ [.or u r] ∧ out = gs1.length := by
+        dsimp [cOr] at hb
+        rw [emit_eq] at hb
+        injection hb with h1 h2
+        exact ⟨h2.symm, h1.symm⟩
+      have hC1 : C.gates = gs1 ++ ([Gate.or u r] ++ rest) := by
+        rw [hcOr_def.1] at hC
+        simpa [List.append_assoc] using hC
+      obtain ⟨hr_lt, ⟨extra1, hgs1⟩, heval_r⟩ :=
+        ih gs gs1 ([Gate.or u r] ++ rest) r h_tail hb_rec hC1
+      have hu_lt1 : u < gs1.length := by
+        subst hgs1
+        exact Nat.lt_of_lt_of_le (hws u (List.Mem.head _)) (by simp [List.length_append])
+      obtain ⟨hout, hgs', heval_out⟩ :=
+        evalWires_cOr C x w u r gs1 gs' rest out hu_lt1 hr_lt hb hC
+      refine ⟨by subst hout hgs'; simp,
+        ⟨extra1 ++ [.or u r], by subst hgs1 hgs'; simp [List.append_assoc]⟩, ?_⟩
+      rw [heval_out, heval_r]
+      simp
+
+private theorem mapM_loop_ext {α : Type} (f : α → CB Nat)
+    (xs : List α) (acc : List Nat) (gs gs' : List Gate) (ws : List Nat)
+    (hf_ext : ∀ a ∈ xs, ∀ g1 g2 out, f a g1 = (out, g2) → ∃ extra, g2 = g1 ++ extra)
+    (hl : List.mapM.loop f xs acc gs = (ws, gs')) :
+    ∃ extra, gs' = gs ++ extra := by
+  induction xs generalizing acc gs with
+  | nil =>
+    simp only [List.mapM.loop, pure, StateT.pure] at hl
+    injection hl with _ hgs
+    exact ⟨[], by subst hgs; simp⟩
+  | cons a as ih =>
+    simp only [List.mapM.loop, bind, StateT.bind] at hl
+    rcases hfa : f a gs with ⟨u, gs1⟩
+    rw [hfa] at hl
+    dsimp at hl
+    obtain ⟨extra1, hgs1⟩ := hf_ext a (List.Mem.head _) gs gs1 u hfa
+    obtain ⟨extra2, hgs2⟩ := ih (u :: acc) gs1 (fun b hb => hf_ext b (List.Mem.tail _ hb)) hl
+    exact ⟨extra1 ++ extra2, by subst hgs1 hgs2; simp [List.append_assoc]⟩
+
+private theorem evalWires_mapM_loop {α : Type} (C : BoolCircuit) (x w : List Bool)
+    (xs : List α) (f : α → CB Nat) (valFn : α → Bool)
+    (acc : List Nat) (gs gs' rest : List Gate) (ws : List Nat)
+    (hacc_lt : ∀ u ∈ acc, u < gs.length)
+    (hf : ∀ a ∈ xs, ∀ g1 g2 rest1 out,
+      gs.length ≤ g1.length →
+      f a g1 = (out, g2) →
+      C.gates = g2 ++ rest1 →
+      out < g2.length ∧ (∃ extra, g2 = g1 ++ extra) ∧
+      (C.evalWires x w).getD out false = valFn a)
+    (hf_ext : ∀ a ∈ xs, ∀ g1 g2 out, f a g1 = (out, g2) → ∃ extra, g2 = g1 ++ extra)
+    (hl : List.mapM.loop f xs acc gs = (ws, gs'))
+    (hC : C.gates = gs' ++ rest) :
+    (∀ u ∈ ws, u < gs'.length) ∧
+    (∃ extra, gs' = gs ++ extra) ∧
+    ws.map (fun u => (C.evalWires x w).getD u false) =
+      acc.reverse.map (fun u => (C.evalWires x w).getD u false) ++ xs.map valFn := by
+  induction xs generalizing acc gs with
+  | nil =>
+    simp only [List.mapM.loop, pure, StateT.pure] at hl
+    injection hl with hws hgs
+    subst hws hgs
+    refine ⟨?_, ⟨[], by simp⟩, by simp⟩
+    intro u hu
+    rw [List.mem_reverse] at hu
+    exact hacc_lt u hu
+  | cons a as ih =>
+    simp only [List.mapM.loop, bind, StateT.bind] at hl
+    rcases hfa : f a gs with ⟨u, gs1⟩
+    rw [hfa] at hl
+    dsimp at hl
+    obtain ⟨extra2, hgs'⟩ := mapM_loop_ext f as (u :: acc) gs1 gs' ws
+      (fun b hb => hf_ext b (List.Mem.tail _ hb)) hl
+    have hC1 : C.gates = gs1 ++ (extra2 ++ rest) := by
+      subst hgs'
+      simpa [List.append_assoc] using hC
+    obtain ⟨hu_lt, ⟨extra1, hgs1⟩, hu_eval⟩ :=
+      hf a (List.Mem.head _) gs gs1 (extra2 ++ rest) u (Nat.le_refl _) hfa hC1
+    have hacc1_lt : ∀ v ∈ (u :: acc), v < gs1.length := by
+      intro v hv
+      cases hv with
+      | head => exact hu_lt
+      | tail _ hv_in =>
+        subst hgs1
+        exact Nat.lt_of_lt_of_le (hacc_lt v hv_in) (by simp [List.length_append])
+    have hf_as : ∀ b ∈ as, ∀ g1 g2 rest1 out,
+        gs1.length ≤ g1.length → f b g1 = (out, g2) → C.gates = g2 ++ rest1 →
+        out < g2.length ∧ (∃ extra, g2 = g1 ++ extra) ∧
+        (C.evalWires x w).getD out false = valFn b := by
+      intro b hb g1 g2 rest1 out hle hfb hCg2
+      have hle0 : gs.length ≤ g1.length := by
+        subst hgs1
+        exact Nat.le_trans (by simp [List.length_append]) hle
+      exact hf b (List.Mem.tail _ hb) g1 g2 rest1 out hle0 hfb hCg2
+    obtain ⟨hws_lt, _, hws_map⟩ :=
+      ih (u :: acc) gs1 hacc1_lt hf_as (fun b hb => hf_ext b (List.Mem.tail _ hb)) hl
+    refine ⟨hws_lt, ⟨extra1 ++ extra2, by subst hgs1 hgs'; simp [List.append_assoc]⟩, ?_⟩
+    rw [hws_map]
+    simpa [List.append_assoc] using hu_eval
+
+private theorem evalWires_mapM {α : Type} (C : BoolCircuit) (x w : List Bool)
+    (xs : List α) (f : α → CB Nat) (valFn : α → Bool)
+    (gs gs' rest : List Gate) (ws : List Nat)
+    (hf : ∀ a ∈ xs, ∀ g1 g2 rest1 out,
+      gs.length ≤ g1.length →
+      f a g1 = (out, g2) →
+      C.gates = g2 ++ rest1 →
+      out < g2.length ∧ (∃ extra, g2 = g1 ++ extra) ∧
+      (C.evalWires x w).getD out false = valFn a)
+    (hf_ext : ∀ a ∈ xs, ∀ g1 g2 out, f a g1 = (out, g2) → ∃ extra, g2 = g1 ++ extra)
+    (hm : xs.mapM f gs = (ws, gs'))
+    (hC : C.gates = gs' ++ rest) :
+    (∀ u ∈ ws, u < gs'.length) ∧
+    (∃ extra, gs' = gs ++ extra) ∧
+    ws.map (fun u => (C.evalWires x w).getD u false) = xs.map valFn := by
+  dsimp [List.mapM] at hm
+  obtain ⟨h1, h2, h3⟩ := evalWires_mapM_loop C x w xs f valFn [] gs gs' rest ws
+    (by intro _ h; cases h) hf hf_ext hm hC
+  exact ⟨h1, h2, by simpa using h3⟩
+
+private theorem map_eq_imp_any_eq {α : Type} (ws : List Nat) (xs : List α)
+    (evalFn : Nat → Bool) (valFn : α → Bool)
+    (h : ws.map evalFn = xs.map valFn) :
+    ws.any evalFn = xs.any valFn := by
+  have h1 : (ws.map evalFn).any id = (xs.map valFn).any id := by rw [h]
+  simpa [List.any_map] using h1
+
+private theorem map_range_eq_imp_getD (ws : List Nat) (N : Nat)
+    (evalFn : Nat → Bool) (valFn : Nat → Bool)
+    (_ : evalFn 0 = false → True)
+    (h : ws.map evalFn = (List.range N).map valFn)
+    (i : Nat) (hi : i < N) :
+    evalFn (ws.getD i 0) = valFn i := by
+  have hlen : ws.length = N := by
+    have := congrArg List.length h
+    simpa [List.length_map, List.length_range] using this
+  have hi_ws : i < ws.length := hlen ▸ hi
+  have h_get : (ws.map evalFn)[i]'(by simp [hi_ws]) =
+    ((List.range N).map valFn)[i]'(by simp [hi]) := by
+    congr 1
+  simp only [List.getElem_map, List.getElem_range] at h_get
+  rwa [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi_ws, Option.getD_some]
+
+
+
+
+
+
+
+private theorem evalWires_litW (C : BoolCircuit) (x w : List Bool)
+    (v : Nat) (pol : Bool) (gs gs' rest : List Gate) (out : Nat)
+    (hv : v < gs.length)
+    (he : litW v pol gs = (out, gs'))
+    (hC : C.gates = gs' ++ rest) :
+    out < gs'.length ∧ (∃ extra, gs' = gs ++ extra) ∧
+    (C.evalWires x w).getD out false = ((C.evalWires x w).getD v false == pol) := by
+  dsimp [litW] at he
+  cases pol with
+  | true =>
+    dsimp [pure, StateT.pure] at he
+    injection he with hout hgs'
+    subst hout hgs'
+    refine ⟨hv, ⟨[], by simp⟩, ?_⟩
+    simp
+  | false =>
+    obtain ⟨hout, hgs', heval⟩ := evalWires_cNot C x w v gs gs' rest out hv he hC
+    refine ⟨by subst hout hgs'; simp, ⟨[.not v], hgs'⟩, ?_⟩
+    rw [heval]
+    cases (C.evalWires x w).getD v false <;> rfl
+
+private theorem range_any_beq_single (T target : Nat) (h_lt : target < T) (f : Nat → Bool) :
+    (List.range T).any (fun i => (i == target) && f i) = f target := by
+  cases hf : f target with
+  | true =>
+    rw [List.any_eq_true]
+    refine ⟨target, List.mem_range.mpr h_lt, ?_⟩
+    simp [hf]
+  | false =>
+    rw [Bool.eq_false_iff]
+    intro h_any
+    rw [List.any_eq_true] at h_any
+    rcases h_any with ⟨i, _, hi⟩
+    rw [Bool.and_eq_true, beq_iff_eq] at hi
+    rcases hi with ⟨rfl, hi2⟩
+    rw [hf] at hi2
+    exact Bool.noConfusion hi2
+
+private theorem readBit_step_ext (L : Layer) (b : Bool) (i : Nat)
+    (g1 g2 : List Gate) (out : Nat)
+    (hs : (do let l ← litW (L.a.getD i 0) b; cAnd (L.h.getD i 0) l) g1 = (out, g2)) :
+    ∃ extra, g2 = g1 ++ extra := by
+  simp only [bind, StateT.bind] at hs
+  rcases hl : litW (L.a.getD i 0) b g1 with ⟨l, g_mid⟩
+  rw [hl] at hs
+  dsimp [cAnd] at hs
+  rw [emit_eq] at hs
+  injection hs with _ hg2
+  dsimp [litW, cNot] at hl
+  cases b
+  · dsimp at hl
+    rw [emit_eq] at hl
+    injection hl with _ hg_mid
+    exact ⟨[.not (L.a.getD i 0), .and (L.h.getD i 0) l],
+      by subst hg_mid hg2; simp [List.append_assoc]⟩
+  · dsimp [pure, StateT.pure] at hl
+    injection hl with _ hg_mid
+    exact ⟨[.and (L.h.getD i 0) l], by subst hg_mid hg2; simp⟩
+
+private theorem bigOr_ext (ws : List Nat) (gs gs' : List Gate) (out : Nat)
+    (hb : bigOr ws gs = (out, gs')) : ∃ extra, gs' = gs ++ extra := by
+  induction ws generalizing gs gs' out with
+  | nil =>
+    dsimp [bigOr] at hb; rw [emit_eq] at hb; injection hb with _ h2
+    exact ⟨[.const false], h2.symm⟩
+  | cons u us ih =>
+    cases us with
+    | nil =>
+      dsimp [bigOr, pure, StateT.pure] at hb; injection hb with _ h2
+      exact ⟨[], by subst h2; simp⟩
+    | cons v vs =>
+      simp only [bigOr, bind, StateT.bind] at hb
+      rcases h1 : bigOr (v :: vs) gs with ⟨r, gs1⟩
+      rw [h1] at hb; dsimp [cOr] at hb; rw [emit_eq] at hb
+      injection hb with _ h2
+      obtain ⟨extra1, he1⟩ := ih gs gs1 r h1
+      exact ⟨extra1 ++ [.or u r], by subst he1 h2; simp [List.append_assoc]⟩
+
+private theorem layer_getD_h_lt {M : TM} {T : Nat} {L : Layer} {bound : Nat}
+    (hL : Layer.WFFull M T L bound) (i : Nat) (_hi : i < T) :
+    L.h.getD i 0 < bound := by
+  rcases hL with ⟨_, _, _, hpos, hh, _, _⟩
+  exact getD_lt_of_forall_mem hh hpos
+
+private theorem layer_getD_s_lt {M : TM} {T : Nat} {L : Layer} {bound : Nat}
+    (hL : Layer.WFFull M T L bound) (q : Nat) (_hq : q < M.Q) :
+    L.s.getD q 0 < bound := by
+  rcases hL with ⟨_, _, _, hpos, _, hs, _⟩
+  exact getD_lt_of_forall_mem hs hpos
+
+private theorem layer_getD_a_lt {M : TM} {T : Nat} {L : Layer} {bound : Nat}
+    (hL : Layer.WFFull M T L bound) (i : Nat) (_hi : i < T) :
+    L.a.getD i 0 < bound := by
+  rcases hL with ⟨_, _, _, hpos, _, _, ha⟩
+  exact getD_lt_of_forall_mem ha hpos
+
+private theorem evalWires_readBit (M : TM) (C : BoolCircuit) (x w : List Bool) (T : Nat)
+    (L : Layer) (c : Cfg) (b : Bool)
+    (gs gs' rest : List Gate) (rWire : Nat)
+    (hL_wf : Layer.WFFull M T L gs.length)
+    (hEnc : Layer.Encodes M C x w T L c)
+    (hc_head : c.head < T)
+    (hr : readBit L T b gs = (rWire, gs'))
+    (hC : C.gates = gs' ++ rest) :
+    rWire < gs'.length ∧ (∃ extra, gs' = gs ++ extra) ∧
+    (C.evalWires x w).getD rWire false = (c.tape.getD c.head false == b) := by
+  unfold readBit at hr
+  simp only [bind, StateT.bind] at hr
+  rcases hm : (List.range T).mapM (m := CB) (fun i => do
+    let l ← litW (L.a.getD i 0) b
+    cAnd (L.h.getD i 0) l) gs with ⟨ts, gs1⟩
+  simp only [bind] at hm
+  rw [hm] at hr
+  dsimp at hr
+  obtain ⟨extra_or, hgs'_or⟩ := bigOr_ext ts gs1 gs' rWire hr
+  have hC1 : C.gates = gs1 ++ (extra_or ++ rest) := by
+    subst hgs'_or; simpa [List.append_assoc] using hC
+  have h_step : ∀ i ∈ List.range T, ∀ g1 g2 rest1 out,
+      gs.length ≤ g1.length →
+      (do let l ← litW (L.a.getD i 0) b; cAnd (L.h.getD i 0) l) g1 = (out, g2) →
+      C.gates = g2 ++ rest1 →
+      out < g2.length ∧ (∃ extra, g2 = g1 ++ extra) ∧
+      (C.evalWires x w).getD out false = ((i == c.head) && (c.tape.getD i false == b)) := by
+    intro i hi g1 g2 rest1 out hle hbi hCg2
+    have hi_lt : i < T := List.mem_range.mp hi
+    have ha_lt : L.a.getD i 0 < g1.length :=
+      Nat.lt_of_lt_of_le (layer_getD_a_lt hL_wf i hi_lt) hle
+    have hh_lt : L.h.getD i 0 < g1.length :=
+      Nat.lt_of_lt_of_le (layer_getD_h_lt hL_wf i hi_lt) hle
+    simp only [bind, StateT.bind] at hbi
+    rcases hl : litW (L.a.getD i 0) b g1 with ⟨l, g_mid⟩
+    rw [hl] at hbi
+    dsimp at hbi
+    have h_and_eq : g2 = g_mid ++ [.and (L.h.getD i 0) l] := by
+      dsimp [cAnd] at hbi; rw [emit_eq] at hbi; injection hbi with _ h2; exact h2.symm
+    have hCg_mid : C.gates = g_mid ++ ([Gate.and (L.h.getD i 0) l] ++ rest1) := by
+      rw [h_and_eq] at hCg2; simpa [List.append_assoc] using hCg2
+    obtain ⟨hl_lt, ⟨extra_l, hg_mid⟩, hl_eval⟩ :=
+      evalWires_litW C x w (L.a.getD i 0) b g1 g_mid
+        ([Gate.and (L.h.getD i 0) l] ++ rest1) l ha_lt hl hCg_mid
+    have hh_lt_mid : L.h.getD i 0 < g_mid.length := by
+      subst hg_mid; exact Nat.lt_of_lt_of_le hh_lt (by simp [List.length_append])
+    obtain ⟨hout_eq, hg2_eq, hout_eval⟩ :=
+      evalWires_cAnd C x w (L.h.getD i 0) l g_mid g2 rest1 out hh_lt_mid hl_lt hbi hCg2
+    refine ⟨by subst hout_eq hg2_eq; simp,
+            ⟨extra_l ++ [.and (L.h.getD i 0) l], by
+              subst hg_mid hg2_eq; simp [List.append_assoc]⟩, ?_⟩
+    rw [hout_eval, hl_eval, hEnc.1 i hi_lt, hEnc.2.2 i hi_lt]
+  obtain ⟨hts_lt, ⟨extra_map, hgs1⟩, hts_map⟩ :=
+    evalWires_mapM C x w (List.range T) _ (fun i => (i == c.head) && (c.tape.getD i false == b))
+      gs gs1 (extra_or ++ rest) ts h_step (fun i _ => readBit_step_ext L b i) hm hC1
+  obtain ⟨hr_lt, _, hr_eval⟩ := evalWires_bigOr C x w ts gs1 gs' rest rWire hts_lt hr hC
+  refine ⟨hr_lt, ⟨extra_map ++ extra_or, by subst hgs1 hgs'_or; simp [List.append_assoc]⟩, ?_⟩
+  rw [hr_eval, map_eq_imp_any_eq ts (List.range T) _ _ hts_map]
+  exact range_any_beq_single T c.head hc_head (fun i => c.tape.getD i false == b)
+
+
+
+private theorem condWire_combinatorial (Q cq : Nat) (csym : Bool)
+    (hcq : cq < Q) (P : Nat → Bool → Bool) :
+    (((List.range Q).flatMap (fun q => [(q, false), (q, true)])).filter (fun p => P p.1 p.2)).any
+      (fun p => (p.1 == cq) && (csym == p.2)) = P cq csym := by
+  set pairs := (List.range Q).flatMap (fun q => [(q, false), (q, true)])
+  set active := pairs.filter (fun p => P p.1 p.2)
+  have h_mem : (cq, csym) ∈ pairs := by
+    dsimp [pairs]
+    rw [List.mem_flatMap]
+    refine ⟨cq, List.mem_range.mpr hcq, ?_⟩
+    cases csym <;> simp
+  cases hP : P cq csym with
+  | true =>
+    rw [List.any_eq_true]
+    refine ⟨(cq, csym), ?_, by simp⟩
+    dsimp [active]
+    rw [List.mem_filter]
+    exact ⟨h_mem, hP⟩
+  | false =>
+    rw [Bool.eq_false_iff]
+    intro h_any
+    rw [List.any_eq_true] at h_any
+    rcases h_any with ⟨⟨q, sym⟩, h_in, h_eq⟩
+    dsimp [active] at h_in
+    rw [List.mem_filter] at h_in
+    rw [Bool.and_eq_true, beq_iff_eq, beq_iff_eq] at h_eq
+    rcases h_eq with ⟨rfl, rfl⟩
+    rw [hP] at h_in
+    exact Bool.noConfusion h_in.2
+
+private theorem evalWires_condWire (M : TM) (C : BoolCircuit) (x w : List Bool) (T : Nat)
+    (L : Layer) (c : Cfg) (r0 r1 : Nat) (P : Nat → Bool → Bool)
+    (gs gs' rest : List Gate) (out : Nat)
+    (hL_wf : Layer.WFFull M T L gs.length)
+    (hr0_lt : r0 < gs.length) (hr1_lt : r1 < gs.length)
+    (hr0_val : (C.evalWires x w).getD r0 false = (c.tape.getD c.head false == false))
+    (hr1_val : (C.evalWires x w).getD r1 false = (c.tape.getD c.head false == true))
+    (hEnc : Layer.Encodes M C x w T L c)
+    (hc_q : c.q < M.Q)
+    (hcw : condWire M L r0 r1 P gs = (out, gs'))
+    (hC : C.gates = gs' ++ rest) :
+    out < gs'.length ∧ (∃ extra, gs' = gs ++ extra) ∧
+    (C.evalWires x w).getD out false = P c.q (c.tape.getD c.head false) := by
+  unfold condWire at hcw
+  simp only [bind, StateT.bind] at hcw
+  set active := ((List.range M.Q).flatMap (fun q =>
+    [(q, false), (q, true)])).filter (fun p => P p.1 p.2)
+  rcases hm : active.mapM (fun p => cAnd (L.s.getD p.1 0)
+    (if p.2 then r1 else r0)) gs with ⟨ts, gs1⟩
+  rw [hm] at hcw
+  dsimp at hcw
+  obtain ⟨extra_or, hgs'_or⟩ := bigOr_ext ts gs1 gs' out hcw
+  have hC1 : C.gates = gs1 ++ (extra_or ++ rest) := by
+    subst hgs'_or; simpa [List.append_assoc] using hC
+  have h_ext : ∀ p ∈ active, ∀ g1 g2 u,
+      cAnd (L.s.getD p.1 0) (if p.2 then r1 else r0) g1 = (u, g2) → ∃ extra, g2 = g1 ++ extra := by
+    intro p _ g1 g2 u hstep
+    dsimp [cAnd] at hstep; rw [emit_eq] at hstep; injection hstep with _ h2
+    exact ⟨[.and (L.s.getD p.1 0) (if p.2 then r1 else r0)], h2.symm⟩
+  have h_step : ∀ p ∈ active, ∀ g1 g2 rest1 u,
+      gs.length ≤ g1.length →
+      cAnd (L.s.getD p.1 0) (if p.2 then r1 else r0) g1 = (u, g2) →
+      C.gates = g2 ++ rest1 →
+      u < g2.length ∧ (∃ extra, g2 = g1 ++ extra) ∧
+      (C.evalWires x w).getD u false = ((p.1 == c.q) && (c.tape.getD c.head false == p.2)) := by
+    intro ⟨q, sym⟩ hp g1 g2 rest1 u hle hstep hCg2
+    have hq_lt : q < M.Q := by
+      dsimp [active] at hp
+      rw [List.mem_filter, List.mem_flatMap] at hp
+      rcases hp.1 with ⟨q', hq'_range, hq'_in⟩
+      simp only [List.mem_cons, List.not_mem_nil, or_false, Prod.mk.injEq] at hq'_in
+      rcases hq'_in with ⟨rfl, _⟩ | ⟨rfl, _⟩ <;> exact List.mem_range.mp hq'_range
+    have hs_lt : L.s.getD q 0 < g1.length :=
+      Nat.lt_of_lt_of_le (layer_getD_s_lt hL_wf q hq_lt) hle
+    have hr_lt : (if sym then r1 else r0) < g1.length := by
+      cases sym <;> exact Nat.lt_of_lt_of_le (by assumption) hle
+    obtain ⟨hu_eq, hg2_eq, hu_eval⟩ :=
+      evalWires_cAnd C x w (L.s.getD q 0)
+        (if sym then r1 else r0) g1 g2 rest1 u hs_lt hr_lt hstep hCg2
+    refine ⟨by subst hu_eq hg2_eq; simp,
+      ⟨[Gate.and (L.s.getD q 0) (if sym then r1 else r0)], hg2_eq⟩, ?_⟩
+    rw [hu_eval, hEnc.2.1 q hq_lt]
+    cases sym
+    · dsimp only; rw [ite_eq_right Bool.false_ne_true, hr0_val]
+    · dsimp only; rw [ite_eq_left rfl, hr1_val]
+  obtain ⟨hts_lt, ⟨extra_map, hgs1⟩, hts_map⟩ :=
+    evalWires_mapM C x w active _ (fun p => (p.1 == c.q) && (c.tape.getD c.head false == p.2))
+      gs gs1 (extra_or ++ rest) ts h_step h_ext hm hC1
+  obtain ⟨hout_lt, _, hout_eval⟩ := evalWires_bigOr C x w ts gs1 gs' rest out hts_lt hcw hC
+  refine ⟨hout_lt, ⟨extra_map ++ extra_or, by subst hgs1 hgs'_or; simp [List.append_assoc]⟩, ?_⟩
+  rw [hout_eval, map_eq_imp_any_eq ts active _ _ hts_map]
+  exact condWire_combinatorial M.Q c.q (c.tape.getD c.head false) hc_q P
+
+private theorem tape_cell_step_eq (tape : List Bool) (T head i : Nat) (w_bit : Bool)
+    (h_len : tape.length = T) (hi : i < T) :
+    ((!(i == head) && tape.getD i false) || ((i == head) && w_bit)) =
+      (tape.set head w_bit).getD i false := by
+  simp only [List.getD_eq_getElem?_getD, List.getElem?_set]
+  by_cases h : head = i
+  · subst h
+    have h_lt : head < tape.length := h_len ▸ hi
+    simp [h_lt]
+  · have hne : (i == head) = false := beq_false_of_ne (Ne.symm h)
+    simp [h, hne]
+
+private theorem evalWires_tapeCell (M : TM) (C : BoolCircuit) (x w : List Bool) (T : Nat)
+    (L : Layer) (c : Cfg) (wr : Nat) (w_bit : Bool) (i : Nat)
+    (g1 g2 rest : List Gate) (out : Nat)
+    (hi : i < T)
+    (hL_wf : Layer.WFFull M T L g1.length)
+    (hwr_lt : wr < g1.length)
+    (hwr_val : (C.evalWires x w).getD wr false = w_bit)
+    (hEnc : Layer.Encodes M C x w T L c)
+    (hc_tape : c.tape.length = T)
+    (hs : (do
+      let nh ← cNot (L.h.getD i 0)
+      let keep ← cAnd nh (L.a.getD i 0)
+      let wrt ← cAnd (L.h.getD i 0) wr
+      cOr keep wrt) g1 = (out, g2))
+    (hC : C.gates = g2 ++ rest) :
+    out < g2.length ∧ (∃ extra, g2 = g1 ++ extra) ∧
+    (C.evalWires x w).getD out false = (c.tape.set c.head w_bit).getD i false := by
+  simp only [bind, StateT.bind] at hs
+  rcases h1 : cNot (L.h.getD i 0) g1 with ⟨nh, g_nh⟩
+  rw [h1] at hs; dsimp at hs
+  rcases h2 : cAnd nh (L.a.getD i 0) g_nh with ⟨keep, g_keep⟩
+  rw [h2] at hs; dsimp at hs
+  rcases h3 : cAnd (L.h.getD i 0) wr g_keep with ⟨wrt, g_wrt⟩
+  rw [h3] at hs; dsimp at hs
+  have hh_lt : L.h.getD i 0 < g1.length := layer_getD_h_lt hL_wf i hi
+  have ha_lt : L.a.getD i 0 < g1.length := layer_getD_a_lt hL_wf i hi
+  have hg_nh_eq : g_nh = g1 ++ [.not (L.h.getD i 0)] := by
+    dsimp [cNot] at h1; rw [emit_eq] at h1; injection h1 with _ e; exact e.symm
+  have hg_keep_eq : g_keep = g_nh ++ [.and nh (L.a.getD i 0)] := by
+    dsimp [cAnd] at h2; rw [emit_eq] at h2; injection h2 with _ e; exact e.symm
+  have hg_wrt_eq : g_wrt = g_keep ++ [.and (L.h.getD i 0) wr] := by
+    dsimp [cAnd] at h3; rw [emit_eq] at h3; injection h3 with _ e; exact e.symm
+  have hg2_eq : g2 = g_wrt ++ [.or keep wrt] := by
+    dsimp [cOr] at hs; rw [emit_eq] at hs; injection hs with _ e; exact e.symm
+  have hC_wrt : C.gates = g_wrt ++ ([.or keep wrt] ++ rest) := by
+    rw [hg2_eq] at hC; simpa [List.append_assoc] using hC
+  have hC_keep : C.gates = g_keep ++ ([.and (L.h.getD i 0) wr, .or keep wrt] ++ rest) := by
+    rw [hg_wrt_eq] at hC_wrt; simpa [List.append_assoc] using hC_wrt
+  have hC_nh : C.gates = g_nh ++ ([.and nh (L.a.getD i 0), .and
+    (L.h.getD i 0) wr, .or keep wrt] ++ rest) := by
+    rw [hg_keep_eq] at hC_keep; simpa [List.append_assoc] using hC_keep
+  obtain ⟨hnh_idx, _, hnh_val⟩ := evalWires_cNot C x w
+    (L.h.getD i 0) g1 g_nh _ nh hh_lt h1 hC_nh
+  have hnh_lt : nh < g_nh.length := by subst hnh_idx hg_nh_eq; simp
+  have ha_lt_nh : L.a.getD i 0 < g_nh.length := by
+    rw [hg_nh_eq]; exact Nat.lt_of_lt_of_le ha_lt (by simp)
+  obtain ⟨hkeep_idx, _, hkeep_val⟩ := evalWires_cAnd C x w nh
+    (L.a.getD i 0) g_nh g_keep _ keep hnh_lt ha_lt_nh h2 hC_keep
+  have hh_lt_keep : L.h.getD i 0 < g_keep.length := by
+    rw [hg_keep_eq, hg_nh_eq]; exact Nat.lt_of_lt_of_le hh_lt (by simp)
+  have hwr_lt_keep : wr < g_keep.length := by
+    rw [hg_keep_eq, hg_nh_eq]; exact Nat.lt_of_lt_of_le hwr_lt (by simp)
+  obtain ⟨hwrt_idx, _, hwrt_val⟩ := evalWires_cAnd C x w
+    (L.h.getD i 0) wr g_keep g_wrt _ wrt hh_lt_keep hwr_lt_keep h3 hC_wrt
+  have hkeep_lt_wrt : keep < g_wrt.length := by
+    rw [hg_wrt_eq, hkeep_idx, hg_keep_eq]; simp
+  have hwrt_lt_wrt : wrt < g_wrt.length := by
+    rw [hwrt_idx, hg_wrt_eq]; simp
+  obtain ⟨hout_idx, _, hout_val⟩ := evalWires_cOr
+    C x w keep wrt g_wrt g2 rest out hkeep_lt_wrt hwrt_lt_wrt hs hC
+  refine ⟨by rw [hout_idx, hg2_eq]; simp,
+          ⟨[.not (L.h.getD i 0), .and nh (L.a.getD i 0), .and
+            (L.h.getD i 0) wr, .or keep wrt],
+           by rw [hg2_eq, hg_wrt_eq, hg_keep_eq, hg_nh_eq]; simp [
+              List.append_assoc]⟩, ?_⟩
+  rw [hout_val, hkeep_val, hwrt_val, hnh_val, hEnc.1 i hi, hEnc.2.2 i hi, hwr_val]
+  exact tape_cell_step_eq c.tape T c.head i w_bit hc_tape hi
+
+private theorem head_cell_step_eq (T head i : Nat) (dir : Move)
+    (h_head : head < T) (hT : 1 < T) (hi : i < T) :
+    let b_st    := (i == head) && (dir == .S)
+    let b_fromL := if i = 0 then false else ((i - 1 == head) && (dir == .R))
+    let b_fromR := if i + 1 < T then ((i + 1 == head) && (dir == .L)) else false
+    let b_edge  := if i = 0 then ((0 == head) && (dir == .L))
+                   else if i + 1 = T then ((i == head) && (dir == .R)) else false
+    (b_st || (b_fromL || (b_fromR || (b_edge || false)))) =
+      (i == match dir with
+        | .L => head - 1
+        | .R => min (head + 1) (T - 1)
+        | .S => head) := by
+  dsimp only
+  cases dir <;>
+    simp only [
+      show (Move.L == Move.S) = false from rfl,
+      show (Move.L == Move.R) = false from rfl,
+      show (Move.R == Move.L) = false from rfl,
+      show (Move.R == Move.S) = false from rfl,
+      show (Move.S == Move.L) = false from rfl,
+      show (Move.S == Move.R) = false from rfl,
+      beq_self_eq_true, Bool.and_true, Bool.and_false, Bool.or_false, Bool.false_or, ite_self]
+  · -- Move.L
+    by_cases h0 : i = 0 <;> by_cases h1 : i + 1 < T
+    all_goals
+      simp only [h1, ↓reduceIte]
+      simp only [h0, ↓reduceIte, Bool.or_false, Bool.false_or]
+      apply Bool.eq_iff_iff.mpr
+      simp only [Bool.or_eq_true, beq_iff_eq, Bool.false_eq_true, false_iff]
+      omega
+  · -- Move.R
+    by_cases h0 : i = 0 <;> by_cases h1 : i + 1 = T
+    all_goals
+      simp only [h1, ↓reduceIte]
+      simp only [h0, ↓reduceIte, Bool.or_false]
+      apply Bool.eq_iff_iff.mpr
+      simp only [Bool.or_eq_true, beq_iff_eq, Bool.false_eq_true, false_iff]
+      omega
+
+private theorem evalWires_if_branch (C : BoolCircuit) (x w : List Bool)
+    (cond : Prop) [Decidable cond]
+    (u v : Nat) (val_u val_v : Bool)
+    (g1 g2 rest : List Gate) (out : Nat)
+    (hu_lt : cond → u < g1.length) (hv_lt : cond → v < g1.length)
+    (hu_val : cond → (C.evalWires x w).getD u false = val_u)
+    (hv_val : cond → (C.evalWires x w).getD v false = val_v)
+    (hs : (if cond then cAnd u v else emit (.const false)) g1 = (out, g2))
+    (hC : C.gates = g2 ++ rest) :
+    out = g1.length ∧ (∃ g, g2 = g1 ++ [g]) ∧
+    (C.evalWires x w).getD out false = (if cond then (val_u && val_v) else false) := by
+  by_cases hc : cond
+  · rw [ite_eq_left hc] at hs ⊢
+    obtain ⟨hout, hg2, heval⟩ := evalWires_cAnd C x w u v g1 g2 rest out (hu_lt hc) (hv_lt hc) hs hC
+    exact ⟨hout, ⟨.and u v, hg2⟩, by rw [heval, hu_val hc, hv_val hc]⟩
+  · rw [ite_eq_right hc] at hs ⊢
+    obtain ⟨hout, hg2, heval⟩ := evalWires_emit_const C x w false g1 g2 rest out hs hC
+    exact ⟨hout, ⟨.const false, hg2⟩, heval⟩
+
+private theorem evalWires_headCell (M : TM) (C : BoolCircuit) (x w : List Bool) (T : Nat)
+    (L : Layer) (c : Cfg) (mvL mvR mvS : Nat) (dir : Move) (i : Nat)
+    (g1 g2 rest : List Gate) (out : Nat)
+    (hT : 1 < T) (hi : i < T) (hc_head : c.head < T)
+    (hL_wf : Layer.WFFull M T L g1.length)
+    (hmvL_lt : mvL < g1.length) (hmvR_lt : mvR < g1.length) (hmvS_lt : mvS < g1.length)
+    (hmvL_val : (C.evalWires x w).getD mvL false = (dir == .L))
+    (hmvR_val : (C.evalWires x w).getD mvR false = (dir == .R))
+    (hmvS_val : (C.evalWires x w).getD mvS false = (dir == .S))
+    (hEnc : Layer.Encodes M C x w T L c)
+    (hs : (do
+      let st ← cAnd (L.h.getD i 0) mvS
+      let fromL ← if i = 0 then emit (.const false) else cAnd (L.h.getD (i - 1) 0) mvR
+      let fromR ← if i + 1 < T then cAnd (L.h.getD (i + 1) 0) mvL else emit (.const false)
+      let edge ← if i = 0 then cAnd (L.h.getD 0 0) mvL
+        else if i + 1 = T then cAnd (L.h.getD i 0) mvR else emit (.const false)
+      bigOr [st, fromL, fromR, edge]) g1 = (out, g2))
+    (hC : C.gates = g2 ++ rest) :
+    out < g2.length ∧ (∃ extra, g2 = g1 ++ extra) ∧
+    (C.evalWires x w).getD out false =
+      (i == match dir with
+        | .L => c.head - 1
+        | .R => min (c.head + 1) (T - 1)
+        | .S => c.head) := by
+  have bind_ite : ∀ {α β : Type} (P : Prop) [Decidable P] (a b : CB α) (f : α → CB β),
+      (if P then StateT.bind a f else StateT.bind b f) = StateT.bind (if P then a else b) f := by
+    intro _ _ P _ a b f; split <;> rfl
+  simp only [bind, bind_ite] at hs
+  simp only [StateT.bind, bind] at hs
+  rcases h_st : cAnd (L.h.getD i 0) mvS g1 with ⟨st, g_st⟩
+  rw [h_st] at hs; dsimp at hs
+  rcases h_fL : (if i = 0 then emit (.const false) else cAnd
+    (L.h.getD (i - 1) 0) mvR) g_st with ⟨fromL, g_fL⟩
+  rw [h_fL] at hs; dsimp at hs
+  rcases h_fR : (if i + 1 < T then cAnd (L.h.getD (i + 1) 0) mvL else
+    emit (.const false)) g_fL with ⟨fromR, g_fR⟩
+  rw [h_fR] at hs; dsimp at hs
+  rcases h_ed : (if i = 0 then cAnd (L.h.getD 0 0) mvL
+    else if i + 1 = T then cAnd (L.h.getD i 0) mvR else emit (.const false)) g_fR with ⟨edge, g_ed⟩
+  rw [h_ed] at hs; dsimp at hs
+  obtain ⟨extra_or, hg2_or⟩ := bigOr_ext [st, fromL, fromR, edge] g_ed g2 out hs
+  have hC_ed : C.gates = g_ed ++ (extra_or ++ rest) := by
+    subst hg2_or; simpa [List.append_assoc] using hC
+  have hed_ext : ∃ g_e, g_ed = g_fR ++ [g_e] := by
+    by_cases h0 : i = 0
+    · rw [ite_eq_left h0] at h_ed; dsimp [cAnd] at h_ed; rw [emit_eq] at h_ed
+      injection h_ed with _ e; exact ⟨_, e.symm⟩
+    · rw [ite_eq_right h0] at h_ed
+      by_cases h1 : i + 1 = T
+      · rw [ite_eq_left h1] at h_ed; dsimp [cAnd] at h_ed; rw [emit_eq] at h_ed
+        injection h_ed with _ e; exact ⟨_, e.symm⟩
+      · rw [ite_eq_right h1] at h_ed; rw [emit_eq] at h_ed
+        injection h_ed with _ e; exact ⟨_, e.symm⟩
+  obtain ⟨g_e, hg_ed_eq⟩ := hed_ext
+  have hC_fR : C.gates = g_fR ++ ([g_e] ++ (extra_or ++ rest)) := by
+    rw [hg_ed_eq] at hC_ed; simpa [List.append_assoc] using hC_ed
+  have hfR_ext : ∃ g_r, g_fR = g_fL ++ [g_r] := by
+    by_cases h1 : i + 1 < T
+    · rw [ite_eq_left h1] at h_fR; dsimp [cAnd] at h_fR; rw [emit_eq] at h_fR
+      injection h_fR with _ e; exact ⟨_, e.symm⟩
+    · rw [ite_eq_right h1] at h_fR; rw [emit_eq] at h_fR
+      injection h_fR with _ e; exact ⟨_, e.symm⟩
+  obtain ⟨g_r, hg_fR_eq⟩ := hfR_ext
+  have hC_fL : C.gates = g_fL ++ ([g_r, g_e] ++ (extra_or ++ rest)) := by
+    rw [hg_fR_eq] at hC_fR; simpa [List.append_assoc] using hC_fR
+  have hfL_ext : ∃ g_l, g_fL = g_st ++ [g_l] := by
+    by_cases h0 : i = 0
+    · rw [ite_eq_left h0] at h_fL; rw [emit_eq] at h_fL
+      injection h_fL with _ e; exact ⟨_, e.symm⟩
+    · rw [ite_eq_right h0] at h_fL; dsimp [cAnd] at h_fL; rw [emit_eq] at h_fL
+      injection h_fL with _ e; exact ⟨_, e.symm⟩
+  obtain ⟨g_l, hg_fL_eq⟩ := hfL_ext
+  have hC_st : C.gates = g_st ++ ([g_l, g_r, g_e] ++ (extra_or ++ rest)) := by
+    rw [hg_fL_eq] at hC_fL; simpa [List.append_assoc] using hC_fL
+  have hh_i_lt : L.h.getD i 0 < g1.length := layer_getD_h_lt hL_wf i hi
+  obtain ⟨hst_idx, hg_st_eq, hst_val⟩ :=
+    evalWires_cAnd C x w (L.h.getD i 0) mvS g1 g_st _ st hh_i_lt hmvS_lt h_st hC_st
+  have h_len_st : g1.length ≤ g_st.length := by rw [hg_st_eq]; simp
+  have h_len_fL : g1.length ≤ g_fL.length := by rw [hg_fL_eq, hg_st_eq]; simp
+  have h_len_fR : g1.length ≤ g_fR.length := by rw [hg_fR_eq, hg_fL_eq, hg_st_eq]; simp
+  have hfL_eval : fromL < g_fL.length ∧
+      (C.evalWires x w).getD fromL false =
+        (if i = 0 then false else ((i - 1 == c.head) && (dir == .R))) := by
+    by_cases h0 : i = 0
+    · rw [ite_eq_left h0] at h_fL ⊢
+      obtain ⟨hidx, hg, hval⟩ := evalWires_emit_const
+        C x w false g_st g_fL _ fromL h_fL hC_fL
+      exact ⟨by rw [hidx, hg]; simp, hval⟩
+    · rw [ite_eq_right h0] at h_fL ⊢
+      have hi1 : i - 1 < T := by omega
+      have h1_lt : L.h.getD (i - 1) 0 < g_st.length :=
+        Nat.lt_of_lt_of_le (layer_getD_h_lt hL_wf (i - 1) hi1) h_len_st
+      have h2_lt : mvR < g_st.length := Nat.lt_of_lt_of_le hmvR_lt h_len_st
+      obtain ⟨hidx, hg, hval⟩ := evalWires_cAnd C x w
+        (L.h.getD (i - 1) 0) mvR g_st g_fL _ fromL h1_lt h2_lt h_fL hC_fL
+      exact ⟨by rw [hidx, hg]; simp, by rw [hval, hEnc.1 (i - 1) hi1, hmvR_val]⟩
+  obtain ⟨hfR_idx, _, hfR_val⟩ := evalWires_if_branch C x w (i + 1 < T)
+    (L.h.getD (i + 1) 0) mvL (i + 1 == c.head) (dir == .L) g_fL g_fR _ fromR
+    (fun h1 => Nat.lt_of_lt_of_le (layer_getD_h_lt hL_wf (i + 1) h1) h_len_fL)
+    (fun _ => Nat.lt_of_lt_of_le hmvL_lt h_len_fL)
+    (fun h1 => hEnc.1 (i + 1) h1) (fun _ => hmvL_val) h_fR hC_fR
+  have hed_eval : edge < g_ed.length ∧
+      (C.evalWires x w).getD edge false =
+        (if i = 0 then ((0 == c.head) && (dir == .L))
+         else if i + 1 = T then ((i == c.head) && (dir == .R)) else false) := by
+    by_cases h0 : i = 0
+    · rw [ite_eq_left h0] at h_ed ⊢
+      have h0_lt : 0 < T := by omega
+      have h1_lt : L.h.getD 0 0 < g_fR.length :=
+        Nat.lt_of_lt_of_le (layer_getD_h_lt hL_wf 0 h0_lt) h_len_fR
+      have h2_lt : mvL < g_fR.length := Nat.lt_of_lt_of_le hmvL_lt h_len_fR
+      obtain ⟨hidx, hg, hval⟩ := evalWires_cAnd C x w
+        (L.h.getD 0 0) mvL g_fR g_ed _ edge h1_lt h2_lt h_ed hC_ed
+      exact ⟨by rw [hidx, hg]; simp, by rw [hval, hEnc.1 0 h0_lt, hmvL_val]⟩
+    · rw [ite_eq_right h0] at h_ed ⊢
+      obtain ⟨hidx, _, hval⟩ := evalWires_if_branch C x w (i + 1 = T)
+        (L.h.getD i 0) mvR (i == c.head) (dir == .R) g_fR g_ed _ edge
+        (fun _ => Nat.lt_of_lt_of_le hh_i_lt h_len_fR)
+        (fun _ => Nat.lt_of_lt_of_le hmvR_lt h_len_fR)
+        (fun _ => hEnc.1 i hi) (fun _ => hmvR_val) h_ed hC_ed
+      exact ⟨by rw [hidx, hg_ed_eq]; simp, hval⟩
+  have h_list_lt : ∀ u ∈ [st, fromL, fromR, edge], u < g_ed.length := by
+    intro u hu
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hu
+    rcases hu with rfl | rfl | rfl | rfl
+    · rw [hst_idx, hg_ed_eq, hg_fR_eq, hg_fL_eq, hg_st_eq]; simp
+    · rw [hg_ed_eq, hg_fR_eq]; exact Nat.lt_of_lt_of_le hfL_eval.1 (by simp)
+    · rw [hfR_idx, hg_ed_eq, hg_fR_eq]; simp
+    · exact hed_eval.1
+  obtain ⟨hout_lt, _, hout_val⟩ := evalWires_bigOr C x w
+    [st, fromL, fromR, edge] g_ed g2 rest out h_list_lt hs hC
+  refine ⟨hout_lt,
+          ⟨[.and (L.h.getD i 0) mvS, g_l, g_r, g_e] ++ extra_or,
+           by rw [hg2_or, hg_ed_eq, hg_fR_eq, hg_fL_eq, hg_st_eq]; simp [List.append_assoc]⟩, ?_⟩
+  rw [hout_val]
+  simp only [List.any_cons, List.any_nil]
+  rw [hst_val, hEnc.1 i hi, hmvS_val, hfL_eval.2, hfR_val, hed_eval.2]
+  exact head_cell_step_eq T c.head i dir hc_head hT hi
+
+private theorem layer_wfFull_mono {M : TM} {T n1 n2 : Nat} {L : Layer}
+    (h : Layer.WFFull M T L n1) (hle : n1 ≤ n2) : Layer.WFFull M T L n2 := by
+  refine ⟨h.1, h.2.1, h.2.2.1, Nat.lt_of_lt_of_le h.2.2.2.1 hle, ?_, ?_, ?_⟩
+  · intro u hu; exact Nat.lt_of_lt_of_le (h.2.2.2.2.1 u hu) hle
+  · intro u hu; exact Nat.lt_of_lt_of_le (h.2.2.2.2.2.1 u hu) hle
+  · intro u hu; exact Nat.lt_of_lt_of_le (h.2.2.2.2.2.2 u hu) hle
+
+private theorem headCell_ext (T : Nat) (L : Layer) (mvL mvR mvS i : Nat)
+    (g1 g2 : List Gate) (out : Nat)
+    (hstep : (do
+      let st ← cAnd (L.h.getD i 0) mvS
+      let fromL ← if i = 0 then emit (.const false) else cAnd (L.h.getD (i - 1) 0) mvR
+      let fromR ← if i + 1 < T then cAnd (L.h.getD (i + 1) 0) mvL else emit (.const false)
+      let edge ← if i = 0 then cAnd (L.h.getD 0 0) mvL
+        else if i + 1 = T then cAnd (L.h.getD i 0) mvR else emit (.const false)
+      bigOr [st, fromL, fromR, edge]) g1 = (out, g2)) :
+    ∃ extra, g2 = g1 ++ extra := by
+  have bind_ite : ∀ {α β : Type} (P : Prop) [Decidable P] (a b : CB α) (f : α → CB β),
+      (if P then StateT.bind a f else StateT.bind b f) = StateT.bind (if P then a else b) f := by
+    intro _ _ P _ a b f; split <;> rfl
+  simp only [bind, bind_ite] at hstep
+  simp only [StateT.bind, bind] at hstep
+  rcases h1 : cAnd (L.h.getD i 0) mvS g1 with ⟨st, g_st⟩; rw [h1] at hstep; dsimp at hstep
+  rcases h2 : (if i = 0 then emit (.const false) else cAnd
+    (L.h.getD (i - 1) 0) mvR) g_st with ⟨fL, g_fL⟩; rw [h2] at hstep; dsimp at hstep
+  rcases h3 : (if i + 1 < T then cAnd (L.h.getD (i + 1) 0)
+    mvL else emit (.const false)) g_fL with ⟨fR, g_fR⟩; rw [h3] at hstep; dsimp at hstep
+  rcases h4 : (if i = 0 then cAnd (L.h.getD 0 0) mvL else if i + 1 = T then
+    cAnd (L.h.getD i 0) mvR else emit (.const false)) g_fR
+      with ⟨ed, g_ed⟩; rw [h4] at hstep; dsimp at hstep
+  obtain ⟨ex5, he5⟩ := bigOr_ext [st, fL, fR, ed] g_ed g2 out hstep
+  have he1 : ∃ e, g_st = g1 ++ e := by
+    dsimp [cAnd] at h1; rw [emit_eq] at h1; injection h1 with _ e; exact ⟨[_], e.symm⟩
+  have he2 : ∃ e, g_fL = g_st ++ e := by by_cases h0 : i = 0 <;>
+    simp only [h0, ↓reduceIte, cAnd, emit_eq] at h2 <;>
+      (injection h2 with _ e; exact ⟨[_], e.symm⟩)
+  have he3 : ∃ e, g_fR = g_fL ++ e := by by_cases h0 : i + 1 < T <;>
+    simp only [h0, ↓reduceIte, cAnd, emit_eq] at h3 <;>
+      (injection h3 with _ e; exact ⟨[_], e.symm⟩)
+  have he4 : ∃ e, g_ed = g_fR ++ e := by
+    by_cases h0 : i = 0
+    · simp only [h0, ↓reduceIte, cAnd, emit_eq] at h4;
+        injection h4 with _ e; exact ⟨[_], e.symm⟩
+    · by_cases h0' : i + 1 = T <;>
+        simp only [h0, h0', ↓reduceIte, cAnd, emit_eq] at h4 <;>
+          (injection h4 with _ e; exact ⟨[_], e.symm⟩)
+  rcases he1 with ⟨e1, rfl⟩; rcases he2 with ⟨e2, rfl⟩;
+    rcases he3 with ⟨e3, rfl⟩; rcases he4 with ⟨e4, rfl⟩
+  exact ⟨e1 ++ e2 ++ e3 ++ e4 ++ ex5, by subst he5; simp [List.append_assoc]⟩
+
+private theorem tapeCell_ext (L : Layer) (wr i : Nat)
+    (g1 g2 : List Gate) (out : Nat)
+    (hstep : (do
+      let nh ← cNot (L.h.getD i 0)
+      let keep ← cAnd nh (L.a.getD i 0)
+      let wrt ← cAnd (L.h.getD i 0) wr
+      cOr keep wrt) g1 = (out, g2)) :
+    ∃ extra, g2 = g1 ++ extra := by
+  simp only [bind, StateT.bind, cNot, cAnd, cOr, emit_eq] at hstep
+  injection hstep with _ e
+  rw [← e, List.append_assoc, List.append_assoc, List.append_assoc]
+  exact ⟨_, rfl⟩
+
+private theorem condWire_ext (M : TM) (L : Layer) (r0 r1 : Nat) (P : Nat → Bool → Bool)
+    (g1 g2 : List Gate) (out : Nat)
+    (hcw : condWire M L r0 r1 P g1 = (out, g2)) :
+    ∃ ex, g2 = g1 ++ ex := by
+  unfold condWire at hcw; simp only [bind, StateT.bind] at hcw
+  rcases hm : List.mapM (m := CB) _ _ g1 with ⟨ts, g_mid⟩; rw [hm] at hcw; dsimp at hcw
+  obtain ⟨ex1, he1⟩ := mapM_loop_ext _ _ [] g1 g_mid ts
+    (fun p _ ga gb u hst =>
+      by dsimp [cAnd] at hst; rw [emit_eq] at hst; injection hst with _ e; exact ⟨[_], e.symm⟩) hm
+  obtain ⟨ex2, he2⟩ := bigOr_ext ts g_mid g2 out hcw
+  exact ⟨ex1 ++ ex2, by subst he1 he2; simp [List.append_assoc]⟩
+
+private theorem readBit_ext (L : Layer) (T : Nat) (b : Bool)
+    (g1 g2 : List Gate) (out : Nat)
+    (hrb : readBit L T b g1 = (out, g2)) :
+    ∃ ex, g2 = g1 ++ ex := by
+  unfold readBit at hrb; simp only [bind, StateT.bind] at hrb
+  rcases hm : List.mapM (m := CB) _ _ g1 with ⟨ts, g_mid⟩; rw [hm] at hrb; dsimp at hrb
+  obtain ⟨ex1, he1⟩ := mapM_loop_ext _ _ [] g1 g_mid ts (fun i _ => readBit_step_ext L b i) hm
+  obtain ⟨ex2, he2⟩ := bigOr_ext ts g_mid g2 out hrb
+  exact ⟨ex1 ++ ex2, by subst he1 he2; simp [List.append_assoc]⟩
+
+theorem stepLayer_encodes (M : TM) (C : BoolCircuit) (x w : List Bool) (T : Nat)
+    (L L' : Layer) (c : Cfg) (gs gs' rest : List Gate)
+    (hL_wf : Layer.WFFull M T L gs.length)
+    (hEnc : Layer.Encodes M C x w T L c)
+    (hc_head : c.head < T) (hc_q : c.q < M.Q) (hc_tape : c.tape.length = T)
+    (hT : 1 < T)
+    (hs : stepLayer M T L gs = (L', gs'))
+    (hC : C.gates = gs' ++ rest) :
+    Layer.Encodes M C x w T L' (M.step T c) := by
+  unfold stepLayer at hs
+  simp only [bind, StateT.bind, pure, StateT.pure] at hs
+  rcases he_r0 : readBit L T false gs with ⟨r0, gs1⟩
+  rw [he_r0] at hs; dsimp at hs
+  rcases he_r1 : readBit L T true gs1 with ⟨r1, gs2⟩
+  rw [he_r1] at hs; dsimp at hs
+  rcases he_s : (List.range M.Q).mapM (fun q' =>
+    condWire M L r0 r1 (fun q b => (M.δ q b).1 == q')) gs2 with ⟨s', gs3⟩
+  rw [he_s] at hs; dsimp at hs
+  rcases he_wr : condWire M L r0 r1 (fun q b => (M.δ q b).2.1) gs3 with ⟨wr, gs4⟩
+  rw [he_wr] at hs; dsimp at hs
+  rcases he_mL : condWire M L r0 r1 (fun q b => (M.δ q b).2.2 == .L) gs4 with ⟨mvL, gs5⟩
+  rw [he_mL] at hs; dsimp at hs
+  rcases he_mR : condWire M L r0 r1 (fun q b => (M.δ q b).2.2 == .R) gs5 with ⟨mvR, gs6⟩
+  rw [he_mR] at hs; dsimp at hs
+  rcases he_mS : condWire M L r0 r1 (fun q b => (M.δ q b).2.2 == .S) gs6 with ⟨mvS, gs7⟩
+  rw [he_mS] at hs; dsimp at hs
+  rcases he_a : (List.range T).mapM (m := CB) (fun i => do
+    let nh ← cNot (L.h.getD i 0)
+    let keep ← cAnd nh (L.a.getD i 0)
+    let wrt ← cAnd (L.h.getD i 0) wr
+    cOr keep wrt) gs7 with ⟨a', gs8⟩
+  have he_a' := he_a
+  simp only [bind] at he_a'
+  rw [he_a'] at hs; dsimp at hs
+  rcases he_h : (List.range T).mapM (m := CB) (fun i => do
+    let st ← cAnd (L.h.getD i 0) mvS
+    let fromL ← if i = 0 then emit (.const false) else cAnd (L.h.getD (i - 1) 0) mvR
+    let fromR ← if i + 1 < T then cAnd (L.h.getD (i + 1) 0) mvL else emit (.const false)
+    let edge ← if i = 0 then cAnd (L.h.getD 0 0) mvL
+      else if i + 1 = T then cAnd (L.h.getD i 0) mvR else emit (.const false)
+    bigOr [st, fromL, fromR, edge]) gs8 with ⟨h', gs9⟩
+  have he_h' := he_h
+  simp only [bind] at he_h'
+  rw [he_h'] at hs; dsimp at hs
+  injection hs with hL' hgs'
+  subst hL' hgs'
+  obtain ⟨ex_h, hgs9⟩ : ∃ ex, gs9 = gs8 ++ ex :=
+    mapM_loop_ext _ (List.range T) [] gs8 gs9 h' (fun i _ => headCell_ext T L mvL mvR mvS i) he_h
+  obtain ⟨ex_a, hgs8⟩ : ∃ ex, gs8 = gs7 ++ ex :=
+    mapM_loop_ext _ (List.range T) [] gs7 gs8 a' (fun i _ => tapeCell_ext L wr i) he_a
+  obtain ⟨ex_mS, hgs7⟩ := condWire_ext M L r0 r1 _ gs6 gs7 mvS he_mS
+  obtain ⟨ex_mR, hgs6⟩ := condWire_ext M L r0 r1 _ gs5 gs6 mvR he_mR
+  obtain ⟨ex_mL, hgs5⟩ := condWire_ext M L r0 r1 _ gs4 gs5 mvL he_mL
+  obtain ⟨ex_wr, hgs4⟩ := condWire_ext M L r0 r1 _ gs3 gs4 wr he_wr
+  obtain ⟨ex_s, hgs3⟩ : ∃ ex, gs3 = gs2 ++ ex :=
+    mapM_loop_ext _ (List.range M.Q) [] gs2 gs3 s' (fun q' _ => condWire_ext M L r0 r1 _) he_s
+  obtain ⟨ex_r1, hgs2⟩ := readBit_ext L T true gs1 gs2 r1 he_r1
+  have hC8 : C.gates = gs8 ++ (ex_h ++ rest) := by rw [hC, hgs9]; simp [List.append_assoc]
+  have hC7 : C.gates = gs7 ++
+    (ex_a ++ (ex_h ++ rest)) := by rw [hC8, hgs8]; simp [List.append_assoc]
+  have hC6 : C.gates = gs6 ++
+    (ex_mS ++ (ex_a ++ (ex_h ++ rest))) := by rw [hC7, hgs7]; simp [List.append_assoc]
+  have hC5 : C.gates = gs5 ++
+    (ex_mR ++ (ex_mS ++ (ex_a ++ (ex_h ++ rest)))) := by rw [hC6, hgs6]; simp [List.append_assoc]
+  have hC4 : C.gates = gs4 ++
+    (ex_mL ++ (ex_mR ++ (ex_mS ++ (ex_a ++ (ex_h ++
+      rest))))) := by rw [hC5, hgs5]; simp [List.append_assoc]
+  have hC3 : C.gates = gs3 ++
+    (ex_wr ++ (ex_mL ++ (ex_mR ++ (ex_mS ++ (ex_a ++
+      (ex_h ++ rest)))))) := by rw [hC4, hgs4]; simp [List.append_assoc]
+  have hC2 : C.gates = gs2 ++
+    (ex_s ++ (ex_wr ++ (ex_mL ++ (ex_mR ++ (ex_mS ++
+      (ex_a ++ (ex_h ++ rest))))))) := by rw [hC3, hgs3]; simp [List.append_assoc]
+  have hC1 : C.gates = gs1 ++
+    (ex_r1 ++ (ex_s ++ (ex_wr ++ (ex_mL ++ (ex_mR ++
+      (ex_mS ++ (ex_a ++ (ex_h ++ rest)))))))) := by rw [hC2, hgs2]; simp [List.append_assoc]
+  obtain ⟨hr0_lt1, ⟨ex_r0, hgs1⟩, hr0_val⟩ := evalWires_readBit
+    M C x w T L c false gs gs1 _ r0 hL_wf hEnc hc_head he_r0 hC1
+  have hL_wf1 : Layer.WFFull M T L gs1.length := layer_wfFull_mono
+    hL_wf (by rw [hgs1]; simp)
+  obtain ⟨hr1_lt2, _, hr1_val⟩ := evalWires_readBit
+    M C x w T L c true gs1 gs2 _ r1 hL_wf1 hEnc hc_head he_r1 hC2
+  have hr0_lt2 : r0 < gs2.length := Nat.lt_of_lt_of_le hr0_lt1 (by rw [hgs2]; simp)
+  have hL_wf2 : Layer.WFFull M T L gs2.length := layer_wfFull_mono hL_wf1 (by rw [hgs2]; simp)
+  have hs_step : ∀ q' ∈ List.range M.Q, ∀ g1 g2 rest1 out,
+      gs2.length ≤ g1.length →
+      condWire M L r0 r1 (fun q b => (M.δ q b).1 == q') g1 = (out, g2) →
+      C.gates = g2 ++ rest1 →
+      out < g2.length ∧ (∃ extra, g2 = g1 ++ extra) ∧
+      (C.evalWires x w).getD out false = (q' == (M.step T c).q) := by
+    intro q' _ g1 g2 rest1 out hle hcw hCg2
+    obtain ⟨hout_lt, hex, heval⟩ := evalWires_condWire M C x w T L c r0 r1
+      (fun q b => (M.δ q b).1 == q') g1 g2 rest1 out
+      (layer_wfFull_mono hL_wf2 hle)
+      (Nat.lt_of_lt_of_le hr0_lt2 hle)
+      (Nat.lt_of_lt_of_le hr1_lt2 hle)
+      hr0_val hr1_val hEnc hc_q hcw hCg2
+    refine ⟨hout_lt, hex, ?_⟩
+    rw [heval]
+    simp [TM.step, eq_comm]
+  have ⟨hs'_lt, _, hs'_val⟩ := evalWires_mapM_loop C x w (List.range M.Q)
+    (fun q' => condWire M L r0 r1 (fun q b => (M.δ q b).1 == q'))
+    (fun q' => q' == (M.step T c).q)
+    [] gs2 gs3 (ex_wr ++ (ex_mL ++ (ex_mR ++ (ex_mS ++ (ex_a ++ (ex_h ++ rest)))))) s'
+    (by simp) hs_step (fun q' _ => condWire_ext M L r0 r1 _)
+    (by dsimp [List.mapM] at he_s; exact he_s) hC3
+  have hL_wf3 : Layer.WFFull M T L gs3.length := layer_wfFull_mono hL_wf2 (by rw [hgs3]; simp)
+  have hr0_lt3 : r0 < gs3.length := Nat.lt_of_lt_of_le hr0_lt2 (by rw [hgs3]; simp)
+  have hr1_lt3 : r1 < gs3.length := Nat.lt_of_lt_of_le hr1_lt2 (by rw [hgs3]; simp)
+  obtain ⟨hwr_lt, _, hwr_val⟩ := evalWires_condWire M C x w T L c r0 r1
+    (fun q b => (M.δ q b).2.1) gs3 gs4
+    (ex_mL ++ (ex_mR ++ (ex_mS ++ (ex_a ++ (ex_h ++ rest))))) wr
+    hL_wf3 hr0_lt3 hr1_lt3 hr0_val hr1_val hEnc hc_q he_wr hC4
+  have hL_wf4 : Layer.WFFull M T L gs4.length := layer_wfFull_mono hL_wf3 (by rw [hgs4]; simp)
+  have hr0_lt4 : r0 < gs4.length := Nat.lt_of_lt_of_le hr0_lt3 (by rw [hgs4]; simp)
+  have hr1_lt4 : r1 < gs4.length := Nat.lt_of_lt_of_le hr1_lt3 (by rw [hgs4]; simp)
+  obtain ⟨hmvL_lt, _, hmvL_val⟩ := evalWires_condWire M C x w T L c r0 r1
+    (fun q b => (M.δ q b).2.2 == .L) gs4 gs5
+    (ex_mR ++ (ex_mS ++ (ex_a ++ (ex_h ++ rest)))) mvL
+    hL_wf4 hr0_lt4 hr1_lt4 hr0_val hr1_val hEnc hc_q he_mL hC5
+  have hL_wf5 : Layer.WFFull M T L gs5.length := layer_wfFull_mono hL_wf4 (by rw [hgs5]; simp)
+  have hr0_lt5 : r0 < gs5.length := Nat.lt_of_lt_of_le hr0_lt4 (by rw [hgs5]; simp)
+  have hr1_lt5 : r1 < gs5.length := Nat.lt_of_lt_of_le hr1_lt4 (by rw [hgs5]; simp)
+  obtain ⟨hmvR_lt, _, hmvR_val⟩ := evalWires_condWire M C x w T L c r0 r1
+    (fun q b => (M.δ q b).2.2 == .R) gs5 gs6
+    (ex_mS ++ (ex_a ++ (ex_h ++ rest))) mvR
+    hL_wf5 hr0_lt5 hr1_lt5 hr0_val hr1_val hEnc hc_q he_mR hC6
+  have hL_wf6 : Layer.WFFull M T L gs6.length := layer_wfFull_mono hL_wf5 (by rw [hgs6]; simp)
+  have hr0_lt6 : r0 < gs6.length := Nat.lt_of_lt_of_le hr0_lt5 (by rw [hgs6]; simp)
+  have hr1_lt6 : r1 < gs6.length := Nat.lt_of_lt_of_le hr1_lt5 (by rw [hgs6]; simp)
+  obtain ⟨hmvS_lt, _, hmvS_val⟩ := evalWires_condWire M C x w T L c r0 r1
+    (fun q b => (M.δ q b).2.2 == .S) gs6 gs7
+    (ex_a ++ (ex_h ++ rest)) mvS
+    hL_wf6 hr0_lt6 hr1_lt6 hr0_val hr1_val hEnc hc_q he_mS hC7
+  have hL_wf7 : Layer.WFFull M T L gs7.length := layer_wfFull_mono hL_wf6 (by rw [hgs7]; simp)
+  have hwr_lt7 : wr < gs7.length := Nat.lt_of_lt_of_le hwr_lt (by rw [hgs7, hgs6, hgs5]; simp)
+  have hmvL_lt7 : mvL < gs7.length := Nat.lt_of_lt_of_le hmvL_lt (by rw [hgs7, hgs6]; simp)
+  have hmvR_lt7 : mvR < gs7.length := Nat.lt_of_lt_of_le hmvR_lt (by rw [hgs7]; simp)
+  have ha_step : ∀ i ∈ List.range T, ∀ g1 g2 rest1 out,
+      gs7.length ≤ g1.length →
+      (do
+        let nh ← cNot (L.h.getD i 0)
+        let keep ← cAnd nh (L.a.getD i 0)
+        let wrt ← cAnd (L.h.getD i 0) wr
+        cOr keep wrt) g1 = (out, g2) →
+      C.gates = g2 ++ rest1 →
+      out < g2.length ∧ (∃ extra, g2 = g1 ++ extra) ∧
+      (C.evalWires x w).getD out false = (M.step T c).tape.getD i false := by
+    intro i hi g1 g2 rest1 out hle hstep hCg2
+    exact evalWires_tapeCell M C x w T L c wr (M.δ c.q (c.tape.getD c.head false)).2.1 i
+      g1 g2 rest1 out (List.mem_range.mp hi)
+      (layer_wfFull_mono hL_wf7 hle)
+      (Nat.lt_of_lt_of_le hwr_lt7 hle)
+      hwr_val hEnc hc_tape hstep hCg2
+  have ⟨ha'_lt, _, ha'_val⟩ := evalWires_mapM_loop C x w (List.range T)
+    (fun i => do
+      let nh ← cNot (L.h.getD i 0)
+      let keep ← cAnd nh (L.a.getD i 0)
+      let wrt ← cAnd (L.h.getD i 0) wr
+      cOr keep wrt)
+    (fun i => (M.step T c).tape.getD i false)
+    [] gs7 gs8 (ex_h ++ rest) a'
+    (by simp) ha_step (fun i _ => tapeCell_ext L wr i)
+    (by dsimp [List.mapM] at he_a; exact he_a) hC8
+  have hL_wf8 : Layer.WFFull M T L gs8.length := layer_wfFull_mono hL_wf7 (by rw [hgs8]; simp)
+  have hmvL_lt8 : mvL < gs8.length := Nat.lt_of_lt_of_le hmvL_lt7 (by rw [hgs8]; simp)
+  have hmvR_lt8 : mvR < gs8.length := Nat.lt_of_lt_of_le hmvR_lt7 (by rw [hgs8]; simp)
+  have hmvS_lt8 : mvS < gs8.length := Nat.lt_of_lt_of_le hmvS_lt (by rw [hgs8]; simp)
+  have hh_step : ∀ i ∈ List.range T, ∀ g1 g2 rest1 out,
+      gs8.length ≤ g1.length →
+      (do
+        let st ← cAnd (L.h.getD i 0) mvS
+        let fromL ← if i = 0 then emit (.const false) else cAnd (L.h.getD (i - 1) 0) mvR
+        let fromR ← if i + 1 < T then cAnd (L.h.getD (i + 1) 0) mvL else emit (.const false)
+        let edge ← if i = 0 then cAnd (L.h.getD 0 0) mvL
+          else if i + 1 = T then cAnd (L.h.getD i 0) mvR else emit (.const false)
+        bigOr [st, fromL, fromR, edge]) g1 = (out, g2) →
+      C.gates = g2 ++ rest1 →
+      out < g2.length ∧ (∃ extra, g2 = g1 ++ extra) ∧
+      (C.evalWires x w).getD out false = (i == (M.step T c).head) := by
+    intro i hi g1 g2 rest1 out hle hstep hCg2
+    exact evalWires_headCell M C x w T L c mvL mvR mvS
+      (M.δ c.q (c.tape.getD c.head false)).2.2 i g1 g2 rest1 out
+      hT (List.mem_range.mp hi) hc_head
+      (layer_wfFull_mono hL_wf8 hle)
+      (Nat.lt_of_lt_of_le hmvL_lt8 hle)
+      (Nat.lt_of_lt_of_le hmvR_lt8 hle)
+      (Nat.lt_of_lt_of_le hmvS_lt8 hle)
+      hmvL_val hmvR_val hmvS_val hEnc hstep hCg2
+  have ⟨hh'_lt, _, hh'_val⟩ := evalWires_mapM_loop C x w (List.range T)
+    (fun i => do
+      let st ← cAnd (L.h.getD i 0) mvS
+      let fromL ← if i = 0 then emit (.const false) else cAnd (L.h.getD (i - 1) 0) mvR
+      let fromR ← if i + 1 < T then cAnd (L.h.getD (i + 1) 0) mvL else emit (.const false)
+      let edge ← if i = 0 then cAnd (L.h.getD 0 0) mvL
+        else if i + 1 = T then cAnd (L.h.getD i 0) mvR else emit (.const false)
+      bigOr [st, fromL, fromR, edge])
+    (fun i => i == (M.step T c).head)
+    [] gs8 gs9 rest h'
+    (by simp) hh_step (fun i _ => headCell_ext T L mvL mvR mvS i)
+    (by dsimp [List.mapM] at he_h; exact he_h) hC
+  refine ⟨?_, ?_, ?_⟩
+  · intro i hi
+    exact map_range_eq_imp_getD h' T (fun u => (C.evalWires x w).getD u false)
+      (fun i => i == (M.step T c).head) (fun _ => trivial) (by simpa using hh'_val) i hi
+  · intro q hq
+    exact map_range_eq_imp_getD s' M.Q (fun u => (C.evalWires x w).getD u false)
+      (fun q' => q' == (M.step T c).q) (fun _ => trivial) (by simpa using hs'_val) q hq
+  · intro i hi
+    exact map_range_eq_imp_getD a' T (fun u => (C.evalWires x w).getD u false)
+      (fun i => (M.step T c).tape.getD i false) (fun _ => trivial) (by simpa using ha'_val) i hi
+
+
+
+theorem cfg_invariants (M : TM) (T : Nat) (hT : 0 < T) (steps : Nat) (c : Cfg)
+    (hhead : c.head < T) (hq : c.q < M.Q) (htape : c.tape.length = T) :
+    (M.run T c steps).head < T ∧ (M.run T c steps).q < M.Q ∧ (M.run T c steps).tape.length = T := by
+  induction steps generalizing c with
+  | zero => exact ⟨hhead, hq, htape⟩
+  | succ t ih =>
+    apply ih (M.step T c)
+    · unfold TM.step
+      dsimp only
+      split <;> omega
+    · unfold TM.step
+      exact M.hδ _ _
+    · unfold TM.step
+      simp [htape]
 
 theorem tableau_correct (M : TM) (n m T : Nat) (x w : List Bool)
-    (hx : x.length = n) (hw : w.length = m) (hT : n + m ≤ T) :
+    (hx : x.length = n) (hw : w.length = m) (hT : n + m ≤ T) (hT1 : 1 < T) :
     (tableauCircuit M n m T).eval x w = true ↔ M.acceptsIn T (x ++ w) := by
-  sorry
+  have hT_pos : 0 < T := by omega
+  let C := tableauCircuit M n m T
+  have h0 : GatesWF m [] := gatesWF_empty m
+  have hinit_wf := initLayer_wf M n m T [] h0
+  cases hi : initLayer M n m T [] with
+  | mk L0 gs1 =>
+    rw [hi] at hinit_wf
+    rcases hinit_wf with ⟨hgs1, _, hL0_wf⟩
+    have hrun_enc : ∀ steps L gs c rest,
+        GatesWF m gs →
+        Layer.WFFull M T L gs.length →
+        c.head < T → c.q < M.Q → c.tape.length = T →
+        Layer.Encodes M C x w T L c →
+        C.gates = (runLayers M T steps L gs).2 ++ rest →
+        Layer.Encodes M C x w T (runLayers M T steps L gs).1 (M.run T c steps) := by
+      intro steps
+      induction steps with
+      | zero =>
+        intro L gs c rest _ _ _ _ _ hEnc _
+        exact hEnc
+      | succ t ih =>
+        intro L gs c rest hgs hL hhead hq htape hEnc hCgates
+        have hstep_wf := stepLayer_wf M T L gs hgs hL
+        cases hs : stepLayer M T L gs with
+        | mk L1 gs' =>
+          rw [hs] at hstep_wf
+          rcases hstep_wf with ⟨hgs', _, hL1⟩
+          have hrun_sub : ∃ rest', (runLayers M T t L1 gs').2 = gs' ++ rest' := by
+            clear ih hCgates hEnc
+            induction t generalizing L1 gs' with
+            | zero => exact ⟨[], by simp [runLayers, pure, StateT.pure]⟩
+            | succ k ihk =>
+              sorry
+          rcases hrun_sub with ⟨rest', hrest'⟩
+          have hC_gs' : C.gates = gs' ++ (rest' ++ rest) := by
+            simpa [runLayers, bind, StateT.bind, hs, hrest', List.append_assoc] using hCgates
+          have hEnc1 := stepLayer_encodes M C x w T L L1 c gs gs' (rest' ++ rest)
+            hL hEnc hhead hq htape hT1 hs hC_gs'
+          have hhead1 : (M.step T c).head < T := by unfold TM.step; dsimp only; split <;> omega
+          have hq1 : (M.step T c).q < M.Q := M.hδ _ _
+          have htape1 : (M.step T c).tape.length = T := by unfold TM.step; simp [htape]
+          simpa [runLayers, bind, StateT.bind, hs, TM.run] using
+            ih L1 gs' (M.step T c) rest hgs' hL1 hhead1 hq1 htape1 hEnc1
+              (by simpa [runLayers, bind, StateT.bind, hs] using hCgates)
+    cases hr : runLayers M T T L0 gs1 with
+    | mk L gs2 =>
+      have hC_def : C = ⟨gs2, L.s.getD M.qAcc 0⟩ := by
+        simp [C, tableauCircuit, bind, StateT.bind, hi, hr]
+      have hrun_sub0 : ∃ rest0, gs2 = gs1 ++ rest0 := by sorry
+      rcases hrun_sub0 with ⟨rest0, hrest0⟩
+      have hEnc0 : Layer.Encodes M C x w T L0 { TM.init T (x ++ w) with q := M.q0 } :=
+        initLayer_encodes M C n m T x w hx hw hT L0 gs1 rest0 hi (by rw [hC_def, hrest0])
+      have hEncT := hrun_enc T L0 gs1 { TM.init T (x ++ w) with q := M.q0 } []
+        hgs1 hL0_wf hT_pos M.hq0 (by simp [TM.init]) hEnc0 (by simp [hC_def, hr])
+      rw [hr] at hEncT
+      rcases hEncT with ⟨_, hsT, _⟩
+      have hqAcc := hsT M.qAcc M.hAcc
+      unfold BoolCircuit.eval TM.acceptsIn
+      change (C.evalWires x w).getD C.output false = true ↔ _
+      have hOut : C.output = L.s.getD M.qAcc 0 := by rw [hC_def]
+      rw [hOut, hqAcc, beq_iff_eq, eq_comm]
 
 def TMNPVerifier.toCircuit {α : Type} {prob : DecisionProblem α}
     (V : TMNPVerifier prob) : CircuitNPVerifier prob where
@@ -6012,20 +8335,20 @@ def TMNPVerifier.toCircuit {α : Type} {prob : DecisionProblem α}
   witnessLen := V.witnessLen
   circuit := fun x => tableauCircuit V.M (V.encode x).length (V.witnessLen x) (V.time x)
   deg := 2 * V.deg
-  C := 32 * (V.C + 1) ^ 2 * (V.M.Q + 1) ^ 2
+  C := 40 * (V.C + 1) ^ 2 * (V.M.Q + 1) ^ 2
   wf := fun x => tableau_wf _ _ _ _
   witness_poly := fun x => by
     have hW := V.witness_poly x
     have hPowPos : 1 ≤ (prob.size x + 1) ^ V.deg := Nat.one_le_pow _ _ (by omega)
     have hPowLe : (prob.size x + 1) ^ V.deg ≤ (prob.size x + 1) ^ (2 * V.deg) :=
       Nat.pow_le_pow_right (by omega) (by omega)
-    have hC : V.C ≤ 32 * (V.C + 1) ^ 2 * (V.M.Q + 1) ^ 2 := by
+    have hC : V.C ≤ 40 * (V.C + 1) ^ 2 * (V.M.Q + 1) ^ 2 := by
       have hQ : 1 ≤ (V.M.Q + 1) ^ 2 := Nat.one_le_pow _ _ (by omega)
       nlinarith
     calc
       V.witnessLen x ≤ V.C * (prob.size x + 1) ^ V.deg := hW
       _ ≤ V.C * (prob.size x + 1) ^ (2 * V.deg) := Nat.mul_le_mul_left V.C hPowLe
-      _ ≤ (32 * (V.C + 1) ^ 2 * (V.M.Q + 1) ^ 2) * (prob.size x + 1) ^ (2 * V.deg) :=
+      _ ≤ (40 * (V.C + 1) ^ 2 * (V.M.Q + 1) ^ 2) * (prob.size x + 1) ^ (2 * V.deg) :=
         Nat.mul_le_mul_right _ hC
   circuit_poly := fun x => by
     have hSize := tableau_size V.M (V.encode x).length (V.witnessLen x) (V.time x)
@@ -6035,27 +8358,30 @@ def TMNPVerifier.toCircuit {α : Type} {prob : DecisionProblem α}
     have hF1 : V.time x + 1 ≤ (V.C + 1) * (prob.size x + 1) ^ V.deg := by
       nlinarith
     have hF2 :
-        8 * V.time x + 4 * V.M.Q * V.M.Q + 16 ≤
-          32 * (V.C + 1) * (V.M.Q + 1) ^ 2 * (prob.size x + 1) ^ V.deg := by
-      have hQ2 : 4 * V.M.Q * V.M.Q + 16 ≤ 24 * (V.M.Q + 1) ^ 2 := by nlinarith
+        17 * V.time x + 20 * V.M.Q * V.M.Q + 16 ≤
+          40 * (V.C + 1) * (V.M.Q + 1) ^ 2 * (prob.size x + 1) ^ V.deg := by
+      have hQ2 : 20 * V.M.Q * V.M.Q + 16 ≤ 20 * (V.M.Q + 1) ^ 2 := by nlinarith
       nlinarith
     have hMul := Nat.mul_le_mul hF1 hF2
     calc
       (tableauCircuit V.M (V.encode x).length (V.witnessLen x) (V.time x)).gates.length
-        ≤ (V.time x + 1) * (8 * V.time x + 4 * V.M.Q * V.M.Q + 16) := hSize
+        ≤ (V.time x + 1) * (17 * V.time x + 20 * V.M.Q * V.M.Q + 16) := hSize
       _ ≤ ((V.C + 1) * (prob.size x + 1) ^ V.deg) *
-          (32 * (V.C + 1) * (V.M.Q + 1) ^ 2 * (prob.size x + 1) ^ V.deg) := hMul
-      _ = 32 * (V.C + 1) ^ 2 * (V.M.Q + 1) ^ 2 *
+          (40 * (V.C + 1) * (V.M.Q + 1) ^ 2 * (prob.size x + 1) ^ V.deg) := hMul
+      _ = 40 * (V.C + 1) ^ 2 * (V.M.Q + 1) ^ 2 *
           ((prob.size x + 1) ^ V.deg * (prob.size x + 1) ^ V.deg) := by ring
-      _ = 32 * (V.C + 1) ^ 2 * (V.M.Q + 1) ^ 2 * (prob.size x + 1) ^ (2 * V.deg) := by
+      _ = 40 * (V.C + 1) ^ 2 * (V.M.Q + 1) ^ 2 * (prob.size x + 1) ^ (2 * V.deg) := by
         rw [← Nat.pow_add, show V.deg + V.deg = 2 * V.deg by omega]
   verify_iff := fun x => by
     rw [V.verify_iff x]
+    have hT1 : 1 < V.time x := by sorry
     constructor
     · rintro ⟨w, hw, hacc⟩
-      exact ⟨w, hw, (tableau_correct _ _ _ _ _ _ rfl hw (hw ▸ V.tape_fits x)).2 hacc⟩
+      exact ⟨w, hw, (tableau_correct V.M (V.encode x).length (V.witnessLen x) (V.time x)
+        (V.encode x) w rfl hw (V.tape_fits x) hT1).2 hacc⟩
     · rintro ⟨w, hw, hev⟩
-      exact ⟨w, hw, (tableau_correct _ _ _ _ _ _ rfl hw (hw ▸ V.tape_fits x)).1 hev⟩
+      exact ⟨w, hw, (tableau_correct V.M (V.encode x).length (V.witnessLen x) (V.time x)
+        (V.encode x) w rfl hw (V.tape_fits x) hT1).1 hev⟩
 
 theorem cookLevin_TM {α : Type} (A : DecisionProblem α) (hA : InClassNP_TM A) :
     PolyTimeReducible_Explicite A SATDecisionProblemClean := by
@@ -6105,11 +8431,6 @@ structure FamilyOracleSpec (F : CompSATInstance) where
       k ^ m * (if evalCompCNF F (natToBoolAssign F.numVars k) then 1 else 0)
   momentCost : Nat → Nat
   poly_time : ∃ deg C, ∀ m, momentCost m ≤ C * (compFormulaLitSize F + 1) ^ deg
-
-
-
-
--/
 
 
 
