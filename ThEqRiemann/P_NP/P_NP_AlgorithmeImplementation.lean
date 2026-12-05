@@ -5778,6 +5778,7 @@ structure TMNPVerifier {α : Type} (prob : DecisionProblem α) where
   time : α → Nat
   deg : Nat
   C : Nat
+  time_gt_one : ∀ x, 1 < time x
   time_poly : ∀ x, time x ≤ C * (prob.size x + 1) ^ deg
   witness_poly : ∀ x, witnessLen x ≤ C * (prob.size x + 1) ^ deg
   encode_poly : ∀ x, (encode x).length ≤ C * (prob.size x + 1) ^ deg
@@ -8264,6 +8265,87 @@ theorem cfg_invariants (M : TM) (T : Nat) (hT : 0 < T) (steps : Nat) (c : Cfg)
     · unfold TM.step
       simp [htape]
 
+private theorem stepLayer_ext (M : TM) (T : Nat) (L L' : Layer) (gs gs' : List Gate)
+    (hs : stepLayer M T L gs = (L', gs')) :
+    ∃ extra, gs' = gs ++ extra := by
+  unfold stepLayer at hs
+  simp only [bind, StateT.bind, pure, StateT.pure] at hs
+  cases he_r0 : readBit L T false gs with
+  | mk r0 gs1 =>
+  rw [he_r0] at hs; dsimp only at hs
+  cases he_r1 : readBit L T true gs1 with
+  | mk r1 gs2 =>
+  rw [he_r1] at hs; dsimp only at hs
+  let f_s : Nat → CB Nat := fun q' =>
+    condWire M L r0 r1 (fun q b => (M.δ q b).1 == q')
+  cases he_s : (List.range M.Q).mapM f_s gs2 with
+  | mk s' gs3 =>
+  rw [he_s] at hs; dsimp only at hs
+  cases he_wr : condWire M L r0 r1 (fun q b => (M.δ q b).2.1) gs3 with
+  | mk wr gs4 =>
+  rw [he_wr] at hs; dsimp only at hs
+  cases he_mL : condWire M L r0 r1 (fun q b => (M.δ q b).2.2 == .L) gs4 with
+  | mk mvL gs5 =>
+  rw [he_mL] at hs; dsimp only at hs
+  cases he_mR : condWire M L r0 r1 (fun q b => (M.δ q b).2.2 == .R) gs5 with
+  | mk mvR gs6 =>
+  rw [he_mR] at hs; dsimp only at hs
+  cases he_mS : condWire M L r0 r1 (fun q b => (M.δ q b).2.2 == .S) gs6 with
+  | mk mvS gs7 =>
+  rw [he_mS] at hs; dsimp only at hs
+  let f_a : Nat → CB Nat := fun i => do
+    let nh ← cNot (L.h.getD i 0)
+    let keep ← cAnd nh (L.a.getD i 0)
+    let wrt ← cAnd (L.h.getD i 0) wr
+    cOr keep wrt
+  cases he_a : (List.range T).mapM f_a gs7 with
+  | mk a' gs8 =>
+  have he_a_hs := he_a
+  simp only [f_a, bind] at he_a_hs
+  rw [he_a_hs] at hs; dsimp only at hs
+  let f_h : Nat → CB Nat := fun i => do
+    let st ← cAnd (L.h.getD i 0) mvS
+    let fromL ← if i = 0 then emit (.const false) else cAnd (L.h.getD (i - 1) 0) mvR
+    let fromR ← if i + 1 < T then cAnd (L.h.getD (i + 1) 0) mvL else emit (.const false)
+    let edge ← if i = 0 then cAnd (L.h.getD 0 0) mvL
+      else if i + 1 = T then cAnd (L.h.getD i 0) mvR else emit (.const false)
+    bigOr [st, fromL, fromR, edge]
+  cases he_h : (List.range T).mapM f_h gs8 with
+  | mk h' gs9 =>
+  have he_h_hs := he_h
+  simp only [f_h, bind] at he_h_hs
+  rw [he_h_hs] at hs; dsimp only at hs
+  injection hs with _ hgs9
+  simp only [List.mapM] at he_s he_a he_h
+  obtain ⟨ex1, rfl⟩ := readBit_ext L T false gs gs1 r0 he_r0
+  obtain ⟨ex2, rfl⟩ := readBit_ext L T true _ gs2 r1 he_r1
+  obtain ⟨ex3, rfl⟩ := mapM_loop_ext f_s (List.range M.Q) [] _ gs3 s'
+    (fun q' _ g1 g2 out hst => condWire_ext M L r0 r1 _ g1 g2 out hst) he_s
+  obtain ⟨ex4, rfl⟩ := condWire_ext M L r0 r1 _ _ gs4 wr he_wr
+  obtain ⟨ex5, rfl⟩ := condWire_ext M L r0 r1 _ _ gs5 mvL he_mL
+  obtain ⟨ex6, rfl⟩ := condWire_ext M L r0 r1 _ _ gs6 mvR he_mR
+  obtain ⟨ex7, rfl⟩ := condWire_ext M L r0 r1 _ _ gs7 mvS he_mS
+  obtain ⟨ex8, rfl⟩ := mapM_loop_ext f_a (List.range T) [] _ gs8 a'
+    (fun i _ g1 g2 out hst => tapeCell_ext L wr i g1 g2 out hst) he_a
+  obtain ⟨ex9, rfl⟩ := mapM_loop_ext f_h (List.range T) [] _ gs9 h'
+    (fun i _ g1 g2 out hst => headCell_ext T L mvL mvR mvS i g1 g2 out hst) he_h
+  subst hgs9
+  exact ⟨ex1 ++ ex2 ++ ex3 ++ ex4 ++ ex5 ++ ex6 ++ ex7 ++ ex8 ++ ex9, by simp [List.append_assoc]⟩
+
+
+private theorem runLayers_ext (M : TM) (T t : Nat) (L : Layer) (gs : List Gate) :
+    ∃ rest', (runLayers M T t L gs).2 = gs ++ rest' := by
+  induction t generalizing L gs with
+  | zero =>
+    exact ⟨[], by simp [runLayers, pure, StateT.pure]⟩
+  | succ k ih =>
+    simp only [runLayers, bind, StateT.bind]
+    rcases hs : stepLayer M T L gs with ⟨L1, gs'⟩
+    dsimp only
+    obtain ⟨ex1, rfl⟩ := stepLayer_ext M T L L1 gs gs' hs
+    obtain ⟨ex2, h2⟩ := ih L1 (gs ++ ex1)
+    exact ⟨ex1 ++ ex2, by rw [h2, List.append_assoc]⟩
+
 theorem tableau_correct (M : TM) (n m T : Nat) (x w : List Bool)
     (hx : x.length = n) (hw : w.length = m) (hT : n + m ≤ T) (hT1 : 1 < T) :
     (tableauCircuit M n m T).eval x w = true ↔ M.acceptsIn T (x ++ w) := by
@@ -8294,13 +8376,7 @@ theorem tableau_correct (M : TM) (n m T : Nat) (x w : List Bool)
         | mk L1 gs' =>
           rw [hs] at hstep_wf
           rcases hstep_wf with ⟨hgs', _, hL1⟩
-          have hrun_sub : ∃ rest', (runLayers M T t L1 gs').2 = gs' ++ rest' := by
-            clear ih hCgates hEnc
-            induction t generalizing L1 gs' with
-            | zero => exact ⟨[], by simp [runLayers, pure, StateT.pure]⟩
-            | succ k ihk =>
-              sorry
-          rcases hrun_sub with ⟨rest', hrest'⟩
+          rcases runLayers_ext M T t L1 gs' with ⟨rest', hrest'⟩
           have hC_gs' : C.gates = gs' ++ (rest' ++ rest) := by
             simpa [runLayers, bind, StateT.bind, hs, hrest', List.append_assoc] using hCgates
           have hEnc1 := stepLayer_encodes M C x w T L L1 c gs gs' (rest' ++ rest)
@@ -8315,7 +8391,8 @@ theorem tableau_correct (M : TM) (n m T : Nat) (x w : List Bool)
     | mk L gs2 =>
       have hC_def : C = ⟨gs2, L.s.getD M.qAcc 0⟩ := by
         simp [C, tableauCircuit, bind, StateT.bind, hi, hr]
-      have hrun_sub0 : ∃ rest0, gs2 = gs1 ++ rest0 := by sorry
+      have hrun_sub0 : ∃ rest0, gs2 = gs1 ++ rest0 := by
+        simpa [hr] using runLayers_ext M T T L0 gs1
       rcases hrun_sub0 with ⟨rest0, hrest0⟩
       have hEnc0 : Layer.Encodes M C x w T L0 { TM.init T (x ++ w) with q := M.q0 } :=
         initLayer_encodes M C n m T x w hx hw hT L0 gs1 rest0 hi (by rw [hC_def, hrest0])
@@ -8328,6 +8405,9 @@ theorem tableau_correct (M : TM) (n m T : Nat) (x w : List Bool)
       change (C.evalWires x w).getD C.output false = true ↔ _
       have hOut : C.output = L.s.getD M.qAcc 0 := by rw [hC_def]
       rw [hOut, hqAcc, beq_iff_eq, eq_comm]
+
+
+
 
 def TMNPVerifier.toCircuit {α : Type} {prob : DecisionProblem α}
     (V : TMNPVerifier prob) : CircuitNPVerifier prob where
@@ -8374,7 +8454,7 @@ def TMNPVerifier.toCircuit {α : Type} {prob : DecisionProblem α}
         rw [← Nat.pow_add, show V.deg + V.deg = 2 * V.deg by omega]
   verify_iff := fun x => by
     rw [V.verify_iff x]
-    have hT1 : 1 < V.time x := by sorry
+    have hT1 : 1 < V.time x := V.time_gt_one x
     constructor
     · rintro ⟨w, hw, hacc⟩
       exact ⟨w, hw, (tableau_correct V.M (V.encode x).length (V.witnessLen x) (V.time x)
@@ -8394,6 +8474,7 @@ structure TMPolySolver {α : Type} (prob : DecisionProblem α) where
   time : α → Nat
   deg : Nat
   C : Nat
+  time_gt_one : ∀ x, 1 < time x
   time_poly : ∀ x, time x ≤ C * (prob.size x + 1) ^ deg
   fits : ∀ x, (encode x).length ≤ time x
   decide_iff : ∀ x, prob.Lang x ↔ M.acceptsIn (time x) (encode x)
@@ -8405,7 +8486,7 @@ theorem P_subset_NP_TM {α : Type} (A : DecisionProblem α) (h : InClassP_TM A) 
     InClassNP_TM A := by
   obtain ⟨S⟩ := h
   exact ⟨{ M := S.M, encode := S.encode, witnessLen := fun _ => 0, time := S.time,
-           deg := S.deg, C := S.C, time_poly := S.time_poly,
+           deg := S.deg, C := S.C, time_gt_one := S.time_gt_one, time_poly := S.time_poly,
            witness_poly := fun _ => Nat.zero_le _,
            encode_poly := fun x => (S.fits x).trans (S.time_poly x),
            tape_fits := fun x => by simpa using S.fits x,
@@ -8417,6 +8498,7 @@ theorem P_subset_NP_TM {α : Type} (A : DecisionProblem α) (h : InClassP_TM A) 
                rw [List.length_eq_zero_iff] at hw
                subst hw
                simpa using h }⟩
+
 
 theorem P_eq_NP_TM_of_SAT
     (hSAT : InClassP_TM SATDecisionProblemClean)
