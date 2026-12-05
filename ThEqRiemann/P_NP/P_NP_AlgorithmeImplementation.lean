@@ -8514,6 +8514,168 @@ structure FamilyOracleSpec (F : CompSATInstance) where
   momentCost : Nat → Nat
   poly_time : ∃ deg C, ∀ m, momentCost m ≤ C * (compFormulaLitSize F + 1) ^ deg
 
+------------------------------------------------------------------------------
+-- Finalisation of the doc with NEwton-Girard formalisation and others results
+
+def hankelEntryModP (mu : List Nat) (i j p : Nat) : Nat :=
+  (mu.getD (i + j) 0) % p
+
+def hankelMatrixModP (mu : List Nat) (K p : Nat) : List (List Nat) :=
+  (List.range K).map (fun i =>
+    (List.range K).map (fun j => hankelEntryModP mu i j p))
+
+def hankelShiftedMatrixModP (mu : List Nat) (K p : Nat) : List (List Nat) :=
+  (List.range K).map (fun i =>
+    (List.range K).map (fun j => hankelEntryModP mu (i + 1) j p))
+
+def hankelMatrixAlg {𝕂 : Type*} (mu : Nat → 𝕂) (K : Nat) : Matrix (Fin K) (Fin K) 𝕂 :=
+  Matrix.of (fun i j : Fin K => mu (i.val + j.val))
+
+def hankelShiftedMatrixAlg {𝕂 : Type*} (mu : Nat → 𝕂) (K : Nat) : Matrix (Fin K) (Fin K) 𝕂 :=
+  Matrix.of (fun i j : Fin K => mu (i.val + j.val + 1))
+
+theorem hankelMatrixAlg_isSymm {𝕂 : Type*} (mu : Nat → 𝕂) (K : Nat) :
+    (hankelMatrixAlg mu K).IsSymm := by
+  ext i j
+  simp [Matrix.transpose_apply, hankelMatrixAlg, Nat.add_comm]
+
+def newtonGirardStepModP (mu ePrev : List Nat) (m p : Nat) : Nat :=
+  let sumVal := (List.range m).foldl (fun acc idx =>
+    let j := idx + 1
+    let e_m_minus_j := ePrev.getD (m - j) 0
+    let mu_j := mu.getD j 0
+    let term := mulMod e_m_minus_j mu_j p
+    if idx % 2 = 0 then
+      addMod acc term p
+    else
+      subMod acc term p
+  ) 0
+  mulMod (invMod m p) sumVal p
+
+def computeElementarySymmetricModP (mu : List Nat) (K p : Nat) : List Nat :=
+  (List.range K).foldl (fun eList idx =>
+    let m := idx + 1
+    let e_m := newtonGirardStepModP mu eList m p
+    eList ++ [e_m]
+  ) [1 % p]
+
+theorem computeElementarySymmetricModP_length (mu : List Nat) (K p : Nat) :
+    (computeElementarySymmetricModP mu K p).length = K + 1 := by
+  unfold computeElementarySymmetricModP
+  have hGen : ∀ (L : List Nat) (init : List Nat),
+      (L.foldl (fun eList idx =>
+        eList ++ [newtonGirardStepModP mu eList (idx + 1) p]) init).length =
+      init.length + L.length := by
+    intro L
+    induction L with
+    | nil =>
+      intro init
+      simp
+    | cons hd tl ih =>
+      intro init
+      simp only [List.foldl_cons, List.length_cons]
+      rw [ih (init ++ [newtonGirardStepModP mu init (hd + 1) p])]
+      simp [Nat.add_assoc, Nat.add_comm 1 tl.length]
+  rw [hGen (List.range K) [1 % p]]
+  simp [ Nat.add_comm]
+
+def hankelGenCoeffModP (eList : List Nat) (K j p : Nat) : Nat :=
+  if j = K then
+    1 % p
+  else
+    let diff := K - j
+    let eVal := (eList.getD diff 0) % p
+    if diff % 2 = 0 then
+      eVal
+    else
+      subMod 0 eVal p
+
+def hankelGeneratorPolyModP (mu : List Nat) (K p : Nat) : PolyMod :=
+  let eList := computeElementarySymmetricModP mu K p
+  (List.range (K + 1)).map (fun j => hankelGenCoeffModP eList K j p)
+
+theorem hankelGeneratorPolyModP_length (mu : List Nat) (K p : Nat) :
+    (hankelGeneratorPolyModP mu K p).length = K + 1 := by
+  simp [hankelGeneratorPolyModP]
+
+theorem hankelGeneratorPolyModP_leadCoeff (mu : List Nat) (K p : Nat) :
+    (hankelGeneratorPolyModP mu K p).getD K 0 = 1 % p := by
+  unfold hankelGeneratorPolyModP
+  rw [List.getD_eq_getElem?_getD, List.getElem?_map]
+  have hK : K < (List.range (K + 1)).length := by simp
+  rw [List.getElem?_eq_getElem hK]
+  simp [hankelGenCoeffModP]
+
+def hornerBezoutPolyModP (cCoeffs : PolyMod) (K i p : Nat) : PolyMod :=
+  (List.range (K - i)).map (fun ell => (cCoeffs.getD (i + 1 + ell) 0) % p)
+
+def hornerBezoutFamilyModP (mu : List Nat) (K p : Nat) : List PolyMod :=
+  let cCoeffs := hankelGeneratorPolyModP mu K p
+  (List.range K).map (fun i => hornerBezoutPolyModP cCoeffs K i p)
+
+theorem hornerBezoutFamilyModP_length (mu : List Nat) (K p : Nat) :
+    (hornerBezoutFamilyModP mu K p).length = K := by
+  simp [hornerBezoutFamilyModP]
+
+def evalPolyAlg {𝕂 : Type*} [CommRing 𝕂] (coeffs : Nat → 𝕂) (degBound : Nat) (x : 𝕂) : 𝕂 :=
+  (Finset.range degBound).sum (fun j => coeffs j * x ^ j)
+
+def hankelGeneratorEvalAlg {𝕂 : Type*} [CommRing 𝕂] (c : Nat → 𝕂) (K : Nat) (x : 𝕂) : 𝕂 :=
+  evalPolyAlg c (K + 1) x
+
+def hornerBezoutCoeffAlg {𝕂 : Type*} [CommRing 𝕂] (c : Nat → 𝕂) (i ell : Nat) : 𝕂 :=
+  c (i + 1 + ell)
+
+def hornerBezoutEvalAlg {𝕂 : Type*} [CommRing 𝕂] (c : Nat → 𝕂) (K i : Nat) (x : 𝕂) : 𝕂 :=
+  (Finset.range (K - i)).sum (fun ell => c (i + 1 + ell) * x ^ ell)
+
+theorem hornerBezoutEvalAlg_top {𝕂 : Type*} [CommRing 𝕂] (c : Nat → 𝕂) (K : Nat)
+    (hK : 0 < K) (x : 𝕂) :
+    hornerBezoutEvalAlg c K (K - 1) x = c K := by
+  unfold hornerBezoutEvalAlg
+  have hSub : K - (K - 1) = 1 := Nat.sub_sub_self hK
+  rw [hSub, Finset.sum_range_one]
+  have hIdx : K - 1 + 1 + 0 = K := by omega
+  rw [hIdx, pow_zero, mul_one]
+
+theorem hornerBezoutEvalAlg_step {𝕂 : Type*} [CommRing 𝕂] (c : Nat → 𝕂) (K i : Nat)
+    (hi : i < K) (x : 𝕂) :
+    hornerBezoutEvalAlg c K i x = x * hornerBezoutEvalAlg c K (i + 1) x + c (i + 1) := by
+  unfold hornerBezoutEvalAlg
+  have hRange : K - i = (K - (i + 1)) + 1 := by omega
+  rw [hRange, Finset.sum_range_succ', pow_zero, mul_one]
+  have hAddZero : i + 1 + 0 = i + 1 := by omega
+  rw [hAddZero, Finset.mul_sum]
+  congr 1
+  apply Finset.sum_congr rfl
+  intro ell _
+  have hShift : i + 1 + (ell + 1) = (i + 1 + 1) + ell := by omega
+  rw [hShift, pow_succ']
+  ring
+
+theorem hornerBezoutEvalAlg_zero_eq_generator {𝕂 : Type*} [CommRing 𝕂] (c : Nat → 𝕂) (K : Nat)
+    (x : 𝕂) :
+    x * hornerBezoutEvalAlg c K 0 x + c 0 = hankelGeneratorEvalAlg c K x := by
+  unfold hornerBezoutEvalAlg hankelGeneratorEvalAlg evalPolyAlg
+  rw [Nat.sub_zero, Finset.sum_range_succ', pow_zero, mul_one, Finset.mul_sum]
+  congr 1
+  apply Finset.sum_congr rfl
+  intro ell _
+  have hShift : 0 + 1 + ell = ell + 1 := by omega
+  rw [hShift, pow_succ']
+  ring
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
