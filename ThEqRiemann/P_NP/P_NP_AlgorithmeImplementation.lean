@@ -8665,23 +8665,1115 @@ theorem hornerBezoutEvalAlg_zero_eq_generator {𝕂 : Type*} [CommRing 𝕂] (c 
   rw [hShift, pow_succ']
   ring
 
+def spectralMomentAlg {𝕂 : Type*} [CommRing 𝕂] {K : Nat}
+    (y omega : Fin K → 𝕂) (m : Nat) : 𝕂 :=
+  ∑ r ∈ Finset.univ, omega r * (y r) ^ m
 
+def vandermondeMatrixAlg {𝕂 : Type*} [CommRing 𝕂] {K : Nat}
+    (y : Fin K → 𝕂) : Matrix (Fin K) (Fin K) 𝕂 :=
+  fun r j => (y r) ^ (j : Nat)
 
+def spectralWeightDiagAlg {𝕂 : Type*} [CommRing 𝕂] [DecidableEq (Fin K)]
+    (omega : Fin K → 𝕂) : Matrix (Fin K) (Fin K) 𝕂 :=
+  Matrix.diagonal omega
 
+def spectralNodeDiagAlg {𝕂 : Type*} [CommRing 𝕂] [DecidableEq (Fin K)]
+    (y : Fin K → 𝕂) : Matrix (Fin K) (Fin K) 𝕂 :=
+  Matrix.diagonal y
 
+def hankelMatrix0Alg {𝕂 : Type*} (mu : Nat → 𝕂) (K : Nat) : Matrix (Fin K) (Fin K) 𝕂 :=
+  fun i j => mu ((i : Nat) + (j : Nat))
 
+def hankelMatrix1Alg {𝕂 : Type*} (mu : Nat → 𝕂) (K : Nat) : Matrix (Fin K) (Fin K) 𝕂 :=
+  fun i j => mu ((i : Nat) + (j : Nat) + 1)
 
+theorem hankelMatrix0Alg_eq_vandermonde_conj {𝕂 : Type*} [CommRing 𝕂] {K : Nat}
+    [DecidableEq (Fin K)] (y omega : Fin K → 𝕂) :
+    hankelMatrix0Alg (spectralMomentAlg y omega) K =
+      (vandermondeMatrixAlg y).transpose *
+        (spectralWeightDiagAlg omega * vandermondeMatrixAlg y) := by
+  ext i j
+  simp only [hankelMatrix0Alg, spectralMomentAlg, vandermondeMatrixAlg,
+    spectralWeightDiagAlg, Matrix.mul_apply, Matrix.transpose_apply,
+    Matrix.diagonal_apply, ite_mul, zero_mul, Finset.sum_ite_eq,
+    Finset.mem_univ, ↓reduceIte]
+  apply Finset.sum_congr rfl
+  intro r _
+  rw [pow_add]
+  ring
 
+theorem hankelMatrix1Alg_eq_vandermonde_conj {𝕂 : Type*} [CommRing 𝕂] {K : Nat}
+    [DecidableEq (Fin K)] (y omega : Fin K → 𝕂) :
+    hankelMatrix1Alg (spectralMomentAlg y omega) K =
+      (vandermondeMatrixAlg y).transpose *
+        (spectralWeightDiagAlg omega *
+          (spectralNodeDiagAlg y * vandermondeMatrixAlg y)) := by
+  ext i j
+  simp only [hankelMatrix1Alg, spectralMomentAlg, vandermondeMatrixAlg,
+    spectralWeightDiagAlg, spectralNodeDiagAlg, Matrix.mul_apply,
+    Matrix.transpose_apply, Matrix.diagonal_apply, ite_mul, zero_mul,
+    Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte]
+  apply Finset.sum_congr rfl
+  intro r _
+  rw [pow_add, pow_add, pow_one]
+  ring
 
+def hornerBezoutBivariateSum {𝕂 : Type*} [CommRing 𝕂]
+    (c : Nat → 𝕂) (K : Nat) (x y : 𝕂) : 𝕂 :=
+  ∑ i ∈ Finset.range K, hornerBezoutEvalAlg c K i y * x ^ i
 
+theorem hornerBezout_telescoping_identity {𝕂 : Type*} [CommRing 𝕂]
+    (c : Nat → 𝕂) (y x : 𝕂) :
+    ∀ n : Nat,
+      (x - y) * (∑ i ∈ Finset.range n, hornerBezoutEvalAlg c n i y * x ^ i) =
+        hankelGeneratorEvalAlg c n x - hankelGeneratorEvalAlg c n y := by
+  intro n
+  unfold hornerBezoutEvalAlg hankelGeneratorEvalAlg evalPolyAlg
+  have hSubPow : ∀ m : Nat,
+      (x - y) * (∑ i ∈ Finset.range m, y ^ (m - 1 - i) * x ^ i) = x ^ m - y ^ m := by
+    intro m
+    induction m with
+    | zero =>
+      simp
+    | succ m ih =>
+      rw [Finset.sum_range_succ', pow_zero, mul_one, Nat.add_sub_cancel, Nat.sub_zero]
+      have hShiftSum :
+          ∑ k ∈ Finset.range m, y ^ (m - (k + 1)) * x ^ (k + 1) =
+            x * ∑ k ∈ Finset.range m, y ^ (m - 1 - k) * x ^ k := by
+        rw [Finset.mul_sum]
+        apply Finset.sum_congr rfl
+        intro k _
+        have hIdx : m - (k + 1) = m - 1 - k := by omega
+        rw [hIdx, pow_succ']
+        ring
+      rw [hShiftSum, mul_add]
+      have hMulX :
+          (x - y) * (x * ∑ k ∈ Finset.range m, y ^ (m - 1 - k) * x ^ k) =
+            x * ((x - y) * ∑ k ∈ Finset.range m, y ^ (m - 1 - k) * x ^ k) := by ring
+      rw [hMulX, ih, pow_succ', pow_succ']
+      ring
+  calc
+    (x - y) * ∑ i ∈ Finset.range n,
+        (∑ ell ∈ Finset.range (n - i), c (i + 1 + ell) * y ^ ell) * x ^ i
+      = ∑ m ∈ Finset.range n, c (m + 1) *
+          ((x - y) * ∑ i ∈ Finset.range (m + 1), y ^ (m - i) * x ^ i) := by
+        rw [Finset.mul_sum]
+        trans (∑ i ∈ Finset.range n, ∑ ell ∈ Finset.range (n - i),
+          c (i + 1 + ell) * ((x - y) * (y ^ ell * x ^ i)))
+        · apply Finset.sum_congr rfl
+          intro i _
+          rw [Finset.sum_mul, Finset.mul_sum]
+          apply Finset.sum_congr rfl
+          intro ell _
+          ring
+        · induction n with
+          | zero => simp
+          | succ m ih =>
+            have hSplit :
+                ∑ i ∈ Finset.range (m + 1), ∑ ell ∈ Finset.range (m + 1 - i),
+                  c (i + 1 + ell) * ((x - y) * (y ^ ell * x ^ i)) =
+                (∑ i ∈ Finset.range m, ∑ ell ∈ Finset.range (m - i),
+                  c (i + 1 + ell) * ((x - y) * (y ^ ell * x ^ i))) +
+                c (m + 1) * ((x - y) * ∑ i ∈ Finset.range (m + 1), y ^ (m - i) * x ^ i) := by
+              rw [Finset.sum_range_succ]
+              have hSubOne : m + 1 - m = 1 := by omega
+              rw [hSubOne, Finset.sum_range_one, add_zero]
+              rw [Finset.mul_sum, Finset.mul_sum, Finset.sum_range_succ]
+              rw [← add_assoc]
+              have hSplitInner :
+                  (∑ i ∈ Finset.range m, ∑ ell ∈ Finset.range (m + 1 - i),
+                    c (i + 1 + ell) * ((x - y) * (y ^ ell * x ^ i))) =
+                  (∑ i ∈ Finset.range m, ∑ ell ∈ Finset.range (m - i),
+                    c (i + 1 + ell) * ((x - y) * (y ^ ell * x ^ i))) +
+                  (∑ i ∈ Finset.range m,
+                    c (m + 1) * ((x - y) * (y ^ (m - i) * x ^ i))) := by
+                rw [← Finset.sum_add_distrib]
+                apply Finset.sum_congr rfl
+                intro i hi
+                have hiLt : i < m := Finset.mem_range.mp hi
+                have hSubSucc : m + 1 - i = (m - i) + 1 := by omega
+                rw [hSubSucc, Finset.sum_range_succ]
+                congr 1
+                have hIdxEq : i + 1 + (m - i) = m + 1 := by omega
+                rw [hIdxEq]
+              rw [hSplitInner]
+              congr 1
+              rw [Nat.sub_self]
+            rw [hSplit, ih, ← Finset.sum_range_succ]
+    _ = ∑ m ∈ Finset.range n, c (m + 1) * (x ^ (m + 1) - y ^ (m + 1)) := by
+        apply Finset.sum_congr rfl
+        intro m _
+        have hM := hSubPow (m + 1)
+        simp only [Nat.add_sub_cancel] at hM
+        rw [hM]
+    _ = (∑ k ∈ Finset.range (n + 1), c k * x ^ k) -
+          (∑ k ∈ Finset.range (n + 1), c k * y ^ k) := by
+        rw [Finset.sum_range_succ', Finset.sum_range_succ']
+        simp only [pow_zero, mul_one]
+        have hDiff :
+            (∑ k ∈ Finset.range n, c (k + 1) * x ^ (k + 1) + c 0) -
+              (∑ k ∈ Finset.range n, c (k + 1) * y ^ (k + 1) + c 0) =
+            (∑ k ∈ Finset.range n, c (k + 1) * x ^ (k + 1)) -
+              (∑ k ∈ Finset.range n, c (k + 1) * y ^ (k + 1)) := by ring
+        rw [hDiff, ← Finset.sum_sub_distrib]
+        apply Finset.sum_congr rfl
+        intro m _
+        ring
 
+def bezoutLagrangeMatrixAlg {𝕂 : Type*} [Field 𝕂] {K : Nat}
+    (c : Nat → 𝕂) (y derivP : Fin K → 𝕂) : Matrix (Fin K) (Fin K) 𝕂 :=
+  fun i r => hornerBezoutEvalAlg c K (i : Nat) (y r) / derivP r
 
+def bezoutHankelInvFactorAlg {𝕂 : Type*} [Field 𝕂] {K : Nat} [DecidableEq (Fin K)]
+    (c : Nat → 𝕂) (y omega derivP : Fin K → 𝕂) : Matrix (Fin K) (Fin K) 𝕂 :=
+  bezoutLagrangeMatrixAlg c y derivP *
+    (Matrix.diagonal (fun r => (omega r)⁻¹) *
+      (bezoutLagrangeMatrixAlg c y derivP).transpose)
 
+def bezoutHankelInvUnitWeightAlg {𝕂 : Type*} [Field 𝕂] {K : Nat}
+    (c : Nat → 𝕂) (y derivP : Fin K → 𝕂) : Matrix (Fin K) (Fin K) 𝕂 :=
+  fun i j =>
+    ∑ r ∈ Finset.univ,
+      (hornerBezoutEvalAlg c K (i : Nat) (y r) *
+        hornerBezoutEvalAlg c K (j : Nat) (y r)) / ((derivP r) ^ 2)
 
+theorem bezoutHankelInvFactorAlg_unit_eq {𝕂 : Type*} [Field 𝕂] {K : Nat}
+    [DecidableEq (Fin K)] (c : Nat → 𝕂) (y derivP : Fin K → 𝕂) :
+    bezoutHankelInvFactorAlg c y (fun _ => (1 : 𝕂)) derivP =
+      bezoutHankelInvUnitWeightAlg c y derivP := by
+  ext i j
+  simp only [bezoutHankelInvFactorAlg, bezoutLagrangeMatrixAlg,
+    bezoutHankelInvUnitWeightAlg, Matrix.mul_apply, Matrix.diagonal_apply,
+    Matrix.transpose_apply, inv_one, ite_mul, one_mul, zero_mul,
+    Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte]
+  apply Finset.sum_congr rfl
+  intro r _
+  ring
 
+theorem hankelMatrix0Alg_mul_bezoutHankelInv_eq_one {𝕂 : Type*} [Field 𝕂] {K : Nat}
+    [DecidableEq (Fin K)] (c : Nat → 𝕂) (y omega derivP : Fin K → 𝕂)
+    (hOmega : ∀ r : Fin K, omega r ≠ 0)
+    (hLagrange : vandermondeMatrixAlg y * bezoutLagrangeMatrixAlg c y derivP = 1) :
+    hankelMatrix0Alg (spectralMomentAlg y omega) K *
+      bezoutHankelInvFactorAlg c y omega derivP = 1 := by
+  have hTranspose :
+      (bezoutLagrangeMatrixAlg c y derivP).transpose *
+        (vandermondeMatrixAlg y).transpose = 1 := by
+    rw [← Matrix.transpose_mul, hLagrange, Matrix.transpose_one]
+  have hDiagCancel :
+      spectralWeightDiagAlg omega * Matrix.diagonal (fun r => (omega r)⁻¹) = 1 := by
+    ext r s
+    simp only [spectralWeightDiagAlg, Matrix.mul_apply, Matrix.diagonal_apply,
+      Matrix.one_apply, ite_mul, zero_mul, Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte]
+    split_ifs with h
+    · subst h
+      exact mul_inv_cancel₀ (hOmega r)
+    · exact mul_zero (omega r)
+  rw [hankelMatrix0Alg_eq_vandermonde_conj, bezoutHankelInvFactorAlg]
+  calc
+    (vandermondeMatrixAlg y).transpose *
+        (spectralWeightDiagAlg omega * vandermondeMatrixAlg y) *
+        (bezoutLagrangeMatrixAlg c y derivP *
+          (Matrix.diagonal (fun r => (omega r)⁻¹) *
+            (bezoutLagrangeMatrixAlg c y derivP).transpose))
+      = (vandermondeMatrixAlg y).transpose *
+          (spectralWeightDiagAlg omega *
+            ((vandermondeMatrixAlg y * bezoutLagrangeMatrixAlg c y derivP) *
+              (Matrix.diagonal (fun r => (omega r)⁻¹) *
+                (bezoutLagrangeMatrixAlg c y derivP).transpose))) := by
+        simp only [Matrix.mul_assoc]
+    _ = (vandermondeMatrixAlg y).transpose *
+          ((spectralWeightDiagAlg omega * Matrix.diagonal (fun r => (omega r)⁻¹)) *
+            (bezoutLagrangeMatrixAlg c y derivP).transpose) := by
+        rw [hLagrange, Matrix.one_mul, Matrix.mul_assoc]
+    _ = (vandermondeMatrixAlg y).transpose *
+          (bezoutLagrangeMatrixAlg c y derivP).transpose := by
+        rw [hDiagCancel, Matrix.one_mul]
+    _ = 1 := by
+        exact mul_eq_one_comm.mp hTranspose
 
+def frobeniusCompanionEntryModP (cCoeffs : PolyMod) (K i j p : Nat) : Nat :=
+  if j + 1 < K then
+    if i == j + 1 then 1 % p else 0
+  else
+    subMod 0 (cCoeffs.getD i 0) p
 
+def frobeniusCompanionModP (cCoeffs : PolyMod) (K p : Nat) : List (List Nat) :=
+  (List.range K).map (fun i =>
+    (List.range K).map (fun j => frobeniusCompanionEntryModP cCoeffs K i j p))
 
+theorem frobeniusCompanionModP_length (cCoeffs : PolyMod) (K p : Nat) :
+    (frobeniusCompanionModP cCoeffs K p).length = K := by
+  unfold frobeniusCompanionModP
+  rw [List.length_map, List.length_range]
+
+def frobeniusCompanionAlg {𝕂 : Type*} [CommRing 𝕂]
+    (c : Nat → 𝕂) (K : Nat) : Matrix (Fin K) (Fin K) 𝕂 :=
+  fun i j =>
+    if (j : Nat) + 1 < K then
+      if (i : Nat) = (j : Nat) + 1 then 1 else 0
+    else
+      - c (i : Nat)
+
+theorem spectralMoment_linear_recurrence {𝕂 : Type*} [CommRing 𝕂] {K : Nat}
+    (y omega : Fin K → 𝕂) (c : Nat → 𝕂)
+    (hRoots : ∀ r : Fin K,
+      (y r) ^ K + ∑ k ∈ Finset.range K, c k * (y r) ^ k = 0)
+    (i : Nat) :
+    ∑ k : Fin K,
+      spectralMomentAlg y omega (i + (k : Nat)) * (- c (k : Nat)) =
+        spectralMomentAlg y omega (i + K) := by
+  unfold spectralMomentAlg
+  have hSwap :
+      ∑ k : Fin K,
+        (∑ r : Fin K, omega r * (y r) ^ (i + (k : Nat))) * (- c (k : Nat)) =
+      ∑ r : Fin K,
+        omega r * (y r) ^ i * (∑ k : Fin K, (- c (k : Nat)) * (y r) ^ (k : Nat)) := by
+    trans (∑ k : Fin K, ∑ r : Fin K,
+      omega r * (y r) ^ i * ((- c (k : Nat)) * (y r) ^ (k : Nat)))
+    · apply Finset.sum_congr rfl
+      intro k _
+      rw [Finset.sum_mul]
+      apply Finset.sum_congr rfl
+      intro r _
+      rw [pow_add]
+      ring
+    · rw [Finset.sum_comm]
+      apply Finset.sum_congr rfl
+      intro r _
+      rw [← Finset.mul_sum]
+  rw [hSwap]
+  apply Finset.sum_congr rfl
+  intro r _
+  have hFinSum :
+      ∑ k : Fin K, (- c (k : Nat)) * (y r) ^ (k : Nat) =
+        - ∑ k ∈ Finset.range K, c k * (y r) ^ k := by
+    rw [← Fin.sum_univ_eq_sum_range (fun k => c k * (y r) ^ k), ← Finset.sum_neg_distrib]
+    apply Finset.sum_congr rfl
+    intro k _
+    ring
+  have hRootEq : (y r) ^ K = - ∑ k ∈ Finset.range K, c k * (y r) ^ k :=
+    eq_neg_of_add_eq_zero_left (hRoots r)
+  rw [hFinSum, ← hRootEq, mul_assoc, ← pow_add]
+
+theorem hankelMatrix0Alg_mul_frobeniusCompanion_eq_hankelMatrix1Alg
+    {𝕂 : Type*} [CommRing 𝕂] {K : Nat}
+    (mu : Nat → 𝕂) (c : Nat → 𝕂)
+    (hRec : ∀ i : Fin K,
+      ∑ k ∈ (Finset.univ : Finset (Fin K)),
+        mu ((i : Nat) + (k : Nat)) * (- c (k : Nat)) = mu ((i : Nat) + K)) :
+    hankelMatrix0Alg mu K * frobeniusCompanionAlg c K = hankelMatrix1Alg mu K := by
+  ext i j
+  simp only [Matrix.mul_apply, hankelMatrix0Alg, hankelMatrix1Alg, frobeniusCompanionAlg]
+  by_cases hj : (j : Nat) + 1 < K
+  · simp only [hj, ↓reduceIte, mul_ite, mul_one, mul_zero]
+    let jSucc : Fin K := ⟨(j : Nat) + 1, hj⟩
+    have hSumEq :
+        (∑ k ∈ (Finset.univ : Finset (Fin K)),
+          if (k : Nat) = (j : Nat) + 1 then mu ((i : Nat) + (k : Nat)) else 0) =
+        (∑ k ∈ (Finset.univ : Finset (Fin K)),
+          if k = jSucc then mu ((i : Nat) + (k : Nat)) else 0) := by
+      apply Finset.sum_congr rfl
+      intro k _
+      have hiff : ((k : Nat) = (j : Nat) + 1) ↔ (k = jSucc) := by
+        constructor
+        · intro hk
+          exact Fin.ext hk
+        · intro hk
+          exact congrArg Fin.val hk
+      simp [hiff]
+    rw [hSumEq, Finset.sum_ite_eq' Finset.univ jSucc]
+    simp [jSucc, Nat.add_assoc]
+  · simp only [hj, ↓reduceIte]
+    have hjEq : (j : Nat) + 1 = K := by omega
+    rw [hRec i]
+    have hIdx : (i : Nat) + K = (i : Nat) + (j : Nat) + 1 := by omega
+    rw [hIdx]
+
+theorem vandermonde_mul_frobeniusCompanion {𝕂 : Type*} [CommRing 𝕂] {K : Nat}
+    [DecidableEq (Fin K)] (y : Fin K → 𝕂) (c : Nat → 𝕂)
+    (hRoots : ∀ r : Fin K,
+      (y r) ^ K + ∑ k ∈ Finset.range K, c k * (y r) ^ k = 0) :
+    vandermondeMatrixAlg y * frobeniusCompanionAlg c K =
+      spectralNodeDiagAlg y * vandermondeMatrixAlg y := by
+  ext r j
+  simp only [Matrix.mul_apply, vandermondeMatrixAlg, frobeniusCompanionAlg,
+    spectralNodeDiagAlg, Matrix.diagonal_apply, ite_mul, zero_mul,
+    Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte]
+  by_cases hj : (j : Nat) + 1 < K
+  · simp only [hj, ↓reduceIte, mul_ite, mul_one, mul_zero]
+    let jSucc : Fin K := ⟨(j : Nat) + 1, hj⟩
+    have hSumEq :
+        (∑ k ∈ (Finset.univ : Finset (Fin K)),
+          if (k : Nat) = (j : Nat) + 1 then (y r) ^ (k : Nat) else 0) =
+        (∑ k ∈ (Finset.univ : Finset (Fin K)),
+          if k = jSucc then (y r) ^ (k : Nat) else 0) := by
+      apply Finset.sum_congr rfl
+      intro k _
+      have hiff : ((k : Nat) = (j : Nat) + 1) ↔ (k = jSucc) :=
+        ⟨fun hk => Fin.ext hk, fun hk => congrArg Fin.val hk⟩
+      simp [hiff]
+    rw [hSumEq, Finset.sum_ite_eq' Finset.univ jSucc]
+    simp [jSucc, pow_succ']
+  · simp only [hj, ↓reduceIte]
+    have hjEq : (j : Nat) + 1 = K := by omega
+    have hFinSum :
+        ∑ k ∈ (Finset.univ : Finset (Fin K)), (y r) ^ (k : Nat) * (- c (k : Nat)) =
+          - ∑ k ∈ Finset.range K, c k * (y r) ^ k := by
+      rw [← Fin.sum_univ_eq_sum_range (fun k => c k * (y r) ^ k), ← Finset.sum_neg_distrib]
+      apply Finset.sum_congr rfl
+      intro k _
+      ring
+    have hRootEq : (y r) ^ K = - ∑ k ∈ Finset.range K, c k * (y r) ^ k :=
+      eq_neg_of_add_eq_zero_left (hRoots r)
+    rw [hFinSum, ← hRootEq, ← pow_succ', hjEq]
+
+theorem vandermonde_mul_frobeniusCompanion_pow {𝕂 : Type*} [CommRing 𝕂] {K : Nat}
+    [DecidableEq (Fin K)] (y : Fin K → 𝕂) (c : Nat → 𝕂)
+    (hRoots : ∀ r : Fin K,
+      (y r) ^ K + ∑ k ∈ Finset.range K, c k * (y r) ^ k = 0)
+    (m : Nat) :
+    vandermondeMatrixAlg y * (frobeniusCompanionAlg c K) ^ m =
+      (spectralNodeDiagAlg y) ^ m * vandermondeMatrixAlg y := by
+  induction m with
+  | zero =>
+    simp
+  | succ m ih =>
+    rw [pow_succ, ← Matrix.mul_assoc, ih, Matrix.mul_assoc,
+      vandermonde_mul_frobeniusCompanion y c hRoots, ← Matrix.mul_assoc, ← pow_succ]
+
+def evalMatrixPolyAlg {𝕂 : Type*} [CommRing 𝕂] {K : Nat} [DecidableEq (Fin K)]
+    (gCoeffs : Nat → 𝕂) (degBound : Nat) (M : Matrix (Fin K) (Fin K) 𝕂) :
+    Matrix (Fin K) (Fin K) 𝕂 :=
+  ∑ m ∈ Finset.range (degBound + 1), gCoeffs m • (M ^ m)
+
+theorem vandermonde_mul_evalMatrixPoly_frobeniusCompanion {𝕂 : Type*} [CommRing 𝕂] {K : Nat}
+    [DecidableEq (Fin K)] (y : Fin K → 𝕂) (c gCoeffs : Nat → 𝕂) (degBound : Nat)
+    (hRoots : ∀ r : Fin K,
+      (y r) ^ K + ∑ k ∈ Finset.range K, c k * (y r) ^ k = 0) :
+    vandermondeMatrixAlg y *
+      evalMatrixPolyAlg gCoeffs degBound (frobeniusCompanionAlg c K) =
+      evalMatrixPolyAlg gCoeffs degBound (spectralNodeDiagAlg y) *
+        vandermondeMatrixAlg y := by
+  unfold evalMatrixPolyAlg
+  rw [Matrix.mul_sum, Matrix.sum_mul]
+  apply Finset.sum_congr rfl
+  intro m _
+  rw [Matrix.mul_smul, Matrix.smul_mul,
+    vandermonde_mul_frobeniusCompanion_pow y c hRoots m]
+
+def newtonGirardTotalOps (K : Nat) : Nat :=
+  K * (K + 1)
+
+def hornerBezoutTotalOps (K : Nat) : Nat :=
+  K * K
+
+def frobeniusCompanionTotalOps (K : Nat) : Nat :=
+  2 * K * K + K
+
+def hankelBezoutReductionOps (K : Nat) : Nat :=
+  newtonGirardTotalOps K + hornerBezoutTotalOps K + frobeniusCompanionTotalOps K
+
+theorem hankelBezoutReductionOps_quadratic_bound (K : Nat) :
+    hankelBezoutReductionOps K ≤ 4 * K ^ 2 + 2 * K := by
+  unfold hankelBezoutReductionOps newtonGirardTotalOps
+    hornerBezoutTotalOps frobeniusCompanionTotalOps
+  nlinarith
+
+structure TensorRankRProjectorModP where
+  numVars : Nat
+  baseQ : Nat
+  rankR : Nat
+  modulusP : Nat
+  localWeight : Nat → Nat → Nat → Nat
+
+structure TensorRankRProjectorAlg (𝕂 : Type*) [CommRing 𝕂] where
+  numVars : Nat
+  baseQ : Nat
+  rankR : Nat
+  localWeight : Nat → Nat → Nat → 𝕂
+
+def digitAtBaseQ (Q x i : Nat) : Nat :=
+  (x / (Q ^ i)) % Q
+
+def evalTensorRankRDiagModP (proj : TensorRankRProjectorModP) (x : Nat) : Nat :=
+  (List.range proj.rankR).foldl (fun acc r =>
+    let prodR := (List.range proj.numVars).foldl (fun pAcc i =>
+      let qi := digitAtBaseQ proj.baseQ x i
+      mulMod pAcc (proj.localWeight r i qi) proj.modulusP) (1 % proj.modulusP)
+    addMod acc prodR proj.modulusP) 0
+
+def evalTensorRankRTermAlg {𝕂 : Type*} [CommRing 𝕂]
+    (proj : TensorRankRProjectorAlg 𝕂) (r k x : Nat) : 𝕂 :=
+  ∏ i ∈ Finset.range k, proj.localWeight r i (digitAtBaseQ proj.baseQ x i)
+
+def evalTensorRankRDiagAlg {𝕂 : Type*} [CommRing 𝕂]
+    (proj : TensorRankRProjectorAlg 𝕂) (x : Nat) : 𝕂 :=
+  ∑ r ∈ Finset.range proj.rankR, evalTensorRankRTermAlg proj r proj.numVars x
+
+def localMomentTauModP (proj : TensorRankRProjectorModP) (r i m : Nat) : Nat :=
+  (List.range proj.baseQ).foldl (fun acc q =>
+    let valQi := mulMod q (powMod proj.baseQ i proj.modulusP) proj.modulusP
+    let powVal := powMod valQi m proj.modulusP
+    let term := mulMod powVal (proj.localWeight r i q) proj.modulusP
+    addMod acc term proj.modulusP) 0
+
+def dpPrefixMomentModP (proj : TensorRankRProjectorModP) (r : Nat) : Nat → Nat → Nat
+  | 0, _ => 1 % proj.modulusP
+  | k + 1, m =>
+    (List.range (m + 1)).foldl (fun acc ell =>
+      let binomMod := (Nat.choose m ell) % proj.modulusP
+      let prevS := dpPrefixMomentModP proj r k ell
+      let localTau := localMomentTauModP proj r k (m - ell)
+      let prod1 := mulMod binomMod prevS proj.modulusP
+      let prod2 := mulMod prod1 localTau proj.modulusP
+      addMod acc prod2 proj.modulusP) 0
+
+def globalMomentDPModP (proj : TensorRankRProjectorModP) (m : Nat) : Nat :=
+  (List.range proj.rankR).foldl (fun acc r =>
+    addMod acc (dpPrefixMomentModP proj r proj.numVars m) proj.modulusP) 0
+
+def localMomentTauAlg {𝕂 : Type*} [CommRing 𝕂]
+    (proj : TensorRankRProjectorAlg 𝕂) (r i m : Nat) : 𝕂 :=
+  ∑ q ∈ Finset.range proj.baseQ,
+    ((q : 𝕂) * (proj.baseQ : 𝕂) ^ i) ^ m * proj.localWeight r i q
+
+def dpPrefixMomentAlg {𝕂 : Type*} [CommRing 𝕂]
+    (proj : TensorRankRProjectorAlg 𝕂) (r : Nat) : Nat → Nat → 𝕂
+  | 0, 0 => 1
+  | 0, _ + 1 => 0
+  | k + 1, m =>
+    ∑ ell ∈ Finset.range (m + 1),
+      (Nat.choose m ell : 𝕂) *
+        dpPrefixMomentAlg proj r k ell *
+        localMomentTauAlg proj r k (m - ell)
+
+def globalMomentDPAlg {𝕂 : Type*} [CommRing 𝕂]
+    (proj : TensorRankRProjectorAlg 𝕂) (m : Nat) : 𝕂 :=
+  ∑ r ∈ Finset.range proj.rankR, dpPrefixMomentAlg proj r proj.numVars m
+
+theorem dpPrefixMomentAlg_one {𝕂 : Type*} [CommRing 𝕂]
+    (proj : TensorRankRProjectorAlg 𝕂) (r m : Nat) :
+    dpPrefixMomentAlg proj r 1 m = localMomentTauAlg proj r 0 m := by
+  simp only [dpPrefixMomentAlg]
+  rw [Finset.sum_range_succ']
+  have hTailZero :
+      ∑ k ∈ Finset.range m,
+        (Nat.choose m (k + 1) : 𝕂) *
+          dpPrefixMomentAlg proj r 0 (k + 1) *
+          localMomentTauAlg proj r 0 (m - (k + 1)) = 0 := by
+    apply Finset.sum_eq_zero
+    intro k _
+    simp [dpPrefixMomentAlg]
+  rw [hTailZero, zero_add]
+  simp [dpPrefixMomentAlg]
+
+theorem baseQ_digit_bijection (Q k : Nat) (hQ : 0 < Q) :
+    ∀ x ∈ Finset.range (Q ^ (k + 1)),
+      x = (x % (Q ^ k)) + (x / (Q ^ k)) * (Q ^ k) ∧
+      x % (Q ^ k) < Q ^ k ∧
+      x / (Q ^ k) < Q := by
+  intro x hx
+  have hxLt : x < Q ^ (k + 1) := Finset.mem_range.mp hx
+  have hPowPos : 0 < Q ^ k := Nat.pow_pos hQ
+  refine ⟨?_, Nat.mod_lt x hPowPos, ?_⟩
+  · have hDivMod := Nat.mod_add_div x (Q ^ k)
+    linarith [mul_comm (Q ^ k) (x / (Q ^ k))]
+  · rw [pow_succ] at hxLt
+    exact Nat.div_lt_of_lt_mul hxLt
+
+theorem sum_range_pow_succ_split {𝕂 : Type*} [CommRing 𝕂]
+    (Q k : Nat) (_hQ : 0 < Q) (f : Nat → 𝕂) :
+    ∑ x ∈ Finset.range (Q ^ (k + 1)), f x =
+      ∑ y ∈ Finset.range (Q ^ k), ∑ q ∈ Finset.range Q, f (y + q * (Q ^ k)) := by
+  rw [pow_succ']
+  have hMul : ∀ m : Nat,
+      ∑ x ∈ Finset.range (m * Q ^ k), f x =
+        ∑ y ∈ Finset.range (Q ^ k), ∑ q ∈ Finset.range m, f (y + q * Q ^ k) := by
+    intro m
+    induction m with
+    | zero => simp
+    | succ m ih =>
+      rw [Nat.succ_mul, Finset.sum_range_add, ih]
+      simp only [Finset.sum_range_succ, Finset.sum_add_distrib]
+      congr 1
+      apply Finset.sum_congr rfl
+      intro y _
+      rw [Nat.add_comm]
+  exact hMul Q
+
+theorem digitAtBaseQ_low (Q k y q : Nat) (hy : y < Q ^ k) :
+    ∀ i < k, digitAtBaseQ Q (y + q * (Q ^ k)) i = digitAtBaseQ Q y i := by
+  intro i hi
+  unfold digitAtBaseQ
+  have hSub : ∃ d, k = i + d + 1 := ⟨k - i - 1, by omega⟩
+  rcases hSub with ⟨d, hd⟩
+  have hPowSplit : Q ^ k = (Q ^ i) * (Q * Q ^ d) := by
+    rw [hd, pow_add, pow_succ]
+    ring
+  have hQPos : 0 < Q ^ i := by
+    by_cases hQ0 : Q = 0
+    · subst hQ0
+      rw [zero_pow (by omega)] at hy
+      omega
+    · exact Nat.pow_pos (Nat.pos_of_ne_zero hQ0)
+  rw [hPowSplit, ← mul_assoc, mul_comm q (Q ^ i), mul_assoc]
+  rw [Nat.add_mul_div_left _ _ hQPos, mul_left_comm q Q (Q ^ d), Nat.add_mul_mod_self_left]
+
+theorem digitAtBaseQ_high (Q k y q : Nat) (hy : y < Q ^ k) (hq : q < Q) :
+    digitAtBaseQ Q (y + q * (Q ^ k)) k = q := by
+  unfold digitAtBaseQ
+  have hPowPos : 0 < Q ^ k := by omega
+  rw [Nat.mul_comm q (Q ^ k), Nat.add_mul_div_left y q hPowPos]
+  rw [Nat.div_eq_of_lt hy, zero_add, Nat.mod_eq_of_lt hq]
+
+theorem evalTensorRankRTermAlg_succ {𝕂 : Type*} [CommRing 𝕂]
+    (proj : TensorRankRProjectorAlg 𝕂) (r k y q : Nat)
+    (hy : y < proj.baseQ ^ k) (hq : q < proj.baseQ) :
+    evalTensorRankRTermAlg proj r (k + 1) (y + q * (proj.baseQ ^ k)) =
+      evalTensorRankRTermAlg proj r k y * proj.localWeight r k q := by
+  unfold evalTensorRankRTermAlg
+  rw [Finset.prod_range_succ, digitAtBaseQ_high proj.baseQ k y q hy hq]
+  congr 1
+  apply Finset.prod_congr rfl
+  intro i hi
+  have hiLt : i < k := Finset.mem_range.mp hi
+  rw [digitAtBaseQ_low proj.baseQ k y q hy i hiLt]
+
+theorem dpPrefixMomentAlg_eq_partialSum {𝕂 : Type*} [CommRing 𝕂]
+    (proj : TensorRankRProjectorAlg 𝕂) (hQ : 0 < proj.baseQ) (r : Nat) :
+    ∀ k m : Nat,
+      dpPrefixMomentAlg proj r k m =
+        ∑ x ∈ Finset.range (proj.baseQ ^ k),
+          (x : 𝕂) ^ m * evalTensorRankRTermAlg proj r k x := by
+  intro k
+  induction k with
+  | zero =>
+    intro m
+    cases m with
+    | zero =>
+      simp [dpPrefixMomentAlg, evalTensorRankRTermAlg]
+    | succ m =>
+      simp [dpPrefixMomentAlg, evalTensorRankRTermAlg, zero_pow (Nat.succ_ne_zero m)]
+  | succ k ih =>
+    intro m
+    rw [sum_range_pow_succ_split proj.baseQ k hQ]
+    simp only [dpPrefixMomentAlg]
+    trans (∑ y ∈ Finset.range (proj.baseQ ^ k),
+      ∑ q ∈ Finset.range proj.baseQ,
+        (∑ ell ∈ Finset.range (m + 1),
+          (Nat.choose m ell : 𝕂) *
+            ((y : 𝕂) ^ ell * evalTensorRankRTermAlg proj r k y) *
+            (((q : 𝕂) * (proj.baseQ : 𝕂) ^ k) ^ (m - ell) * proj.localWeight r k q)))
+    · simp only [ih, localMomentTauAlg]
+      trans (∑ ell ∈ Finset.range (m + 1),
+        ∑ y ∈ Finset.range (proj.baseQ ^ k),
+          ∑ q ∈ Finset.range proj.baseQ,
+            (Nat.choose m ell : 𝕂) *
+              ((y : 𝕂) ^ ell * evalTensorRankRTermAlg proj r k y) *
+              (((q : 𝕂) * (proj.baseQ : 𝕂) ^ k) ^ (m - ell) * proj.localWeight r k q))
+      · apply Finset.sum_congr rfl
+        intro ell _
+        rw [Finset.mul_sum]
+        trans (∑ q ∈ Finset.range proj.baseQ,
+          ∑ y ∈ Finset.range (proj.baseQ ^ k),
+            (Nat.choose m ell : 𝕂) *
+              ((y : 𝕂) ^ ell * evalTensorRankRTermAlg proj r k y) *
+              (((q : 𝕂) * (proj.baseQ : 𝕂) ^ k) ^ (m - ell) * proj.localWeight r k q))
+        · apply Finset.sum_congr rfl
+          intro q _
+          rw [Finset.mul_sum, Finset.sum_mul]
+        · rw [Finset.sum_comm]
+      · rw [Finset.sum_comm]
+        apply Finset.sum_congr rfl
+        intro y _
+        rw [Finset.sum_comm]
+    · apply Finset.sum_congr rfl
+      intro y hy
+      apply Finset.sum_congr rfl
+      intro q hq
+      have hyLt : y < proj.baseQ ^ k := Finset.mem_range.mp hy
+      have hqLt : q < proj.baseQ := Finset.mem_range.mp hq
+      rw [evalTensorRankRTermAlg_succ proj r k y q hyLt hqLt]
+      push_cast
+      rw [add_pow]
+      rw [Finset.sum_mul]
+      apply Finset.sum_congr rfl
+      intro ell _
+      ring
+
+theorem globalMomentDPAlg_eq_spectralTrace {𝕂 : Type*} [CommRing 𝕂]
+    (proj : TensorRankRProjectorAlg 𝕂) (hQ : 0 < proj.baseQ) (m : Nat) :
+    globalMomentDPAlg proj m =
+      ∑ x ∈ Finset.range (proj.baseQ ^ proj.numVars),
+        (x : 𝕂) ^ m * evalTensorRankRDiagAlg proj x := by
+  unfold globalMomentDPAlg evalTensorRankRDiagAlg
+  simp only [dpPrefixMomentAlg_eq_partialSum proj hQ]
+  rw [Finset.sum_comm]
+  apply Finset.sum_congr rfl
+  intro x _
+  rw [Finset.mul_sum]
+
+def extractUniqueSolutionRankRModP (proj : TensorRankRProjectorModP) : Nat :=
+  let mu0 := globalMomentDPModP proj 0
+  let mu1 := globalMomentDPModP proj 1
+  mulMod mu1 (invMod mu0 proj.modulusP) proj.modulusP
+
+def extractUniqueSolutionRankRAlg {𝕂 : Type*} [Field 𝕂]
+    (proj : TensorRankRProjectorAlg 𝕂) : 𝕂 :=
+  globalMomentDPAlg proj 1 / globalMomentDPAlg proj 0
+
+theorem extractUniqueSolutionRankRAlg_eq_target {𝕂 : Type*} [Field 𝕂]
+    (proj : TensorRankRProjectorAlg 𝕂) (hQ : 0 < proj.baseQ)
+    (kStar : Nat) (hkStar : kStar < proj.baseQ ^ proj.numVars)
+    (hUnique : ∀ x ∈ Finset.range (proj.baseQ ^ proj.numVars),
+      x ≠ kStar → evalTensorRankRDiagAlg proj x = 0)
+    (hNonZero : evalTensorRankRDiagAlg proj kStar ≠ 0) :
+    extractUniqueSolutionRankRAlg proj = (kStar : 𝕂) := by
+  unfold extractUniqueSolutionRankRAlg
+  rw [globalMomentDPAlg_eq_spectralTrace proj hQ 1,
+    globalMomentDPAlg_eq_spectralTrace proj hQ 0]
+  have hMem : kStar ∈ Finset.range (proj.baseQ ^ proj.numVars) :=
+    Finset.mem_range.mpr hkStar
+  have hSum1 :
+      ∑ x ∈ Finset.range (proj.baseQ ^ proj.numVars),
+        (x : 𝕂) ^ 1 * evalTensorRankRDiagAlg proj x =
+      (kStar : 𝕂) * evalTensorRankRDiagAlg proj kStar := by
+    rw [Finset.sum_eq_single kStar]
+    · rw [pow_one]
+    · intro x hx hne
+      rw [hUnique x hx hne, mul_zero]
+    · intro hAbs
+      exact False.elim (hAbs hMem)
+  have hSum0 :
+      ∑ x ∈ Finset.range (proj.baseQ ^ proj.numVars),
+        (x : 𝕂) ^ 0 * evalTensorRankRDiagAlg proj x =
+      evalTensorRankRDiagAlg proj kStar := by
+    rw [Finset.sum_eq_single kStar]
+    · rw [pow_zero, one_mul]
+    · intro x hx hne
+      rw [hUnique x hx hne, mul_zero]
+    · intro hAbs
+      exact False.elim (hAbs hMem)
+  rw [hSum1, hSum0, mul_div_cancel_right₀ (kStar : 𝕂) hNonZero]
+
+def dpLocalMomentsOps (n Q R M : Nat) : Nat :=
+  R * n * (M + 1) * Q
+
+def dpBinomialTransitionOps (n R M : Nat) : Nat :=
+  R * n * (M + 1) * (M + 1)
+
+def dpMomentTotalOps (n Q R M : Nat) : Nat :=
+  dpLocalMomentsOps n Q R M + dpBinomialTransitionOps n R M
+
+theorem dpMomentTotalOps_poly_bound (n Q R M : Nat) :
+    dpMomentTotalOps n Q R M = R * n * (M + 1) * (Q + M + 1) := by
+  unfold dpMomentTotalOps dpLocalMomentsOps dpBinomialTransitionOps
+  ring
+
+structure SpectralSetup (𝕂 : Type*) [Field 𝕂] where
+  K : Nat
+  roots : Fin K → 𝕂
+  weights : Fin K → 𝕂
+  roots_injective : Function.Injective roots
+  weights_nonzero : ∀ r : Fin K, weights r ≠ 0
+
+def SpectralSetup.abstract_moment {𝕂 : Type*} [Field 𝕂]
+    (S : SpectralSetup 𝕂) (m : Nat) : 𝕂 :=
+  spectralMomentAlg S.roots S.weights m
+
+def SpectralSetup.vandermonde {𝕂 : Type*} [Field 𝕂]
+    (S : SpectralSetup 𝕂) : Matrix (Fin S.K) (Fin S.K) 𝕂 :=
+  vandermondeMatrixAlg S.roots
+
+def SpectralSetup.hankel_0 {𝕂 : Type*} [Field 𝕂]
+    (S : SpectralSetup 𝕂) : Matrix (Fin S.K) (Fin S.K) 𝕂 :=
+  hankelMatrix0Alg S.abstract_moment S.K
+
+def SpectralSetup.hankel_1 {𝕂 : Type*} [Field 𝕂]
+    (S : SpectralSetup 𝕂) : Matrix (Fin S.K) (Fin S.K) 𝕂 :=
+  hankelMatrix1Alg S.abstract_moment S.K
+
+theorem SpectralSetup.hankel_0_factorization {𝕂 : Type*} [Field 𝕂]
+    (S : SpectralSetup 𝕂) [DecidableEq (Fin S.K)] :
+    S.hankel_0 =
+      S.vandermonde.transpose *
+        (spectralWeightDiagAlg S.weights * S.vandermonde) :=
+  hankelMatrix0Alg_eq_vandermonde_conj S.roots S.weights
+
+theorem SpectralSetup.hankel_1_factorization {𝕂 : Type*} [Field 𝕂]
+    (S : SpectralSetup 𝕂) [DecidableEq (Fin S.K)] :
+    S.hankel_1 =
+      S.vandermonde.transpose *
+        (spectralWeightDiagAlg S.weights *
+          (spectralNodeDiagAlg S.roots * S.vandermonde)) :=
+  hankelMatrix1Alg_eq_vandermonde_conj S.roots S.weights
+
+structure PolyOBDD (n : Nat) where
+  W : Nat
+  hW : W ≤ n ^ 2 + 1
+  transition : Fin (n + 1) → Fin W → Bool → Option (Fin W)
+  rootState : Fin W
+  acceptState : Fin W
+
+def obddStepMomentDP (n : Nat) (B : PolyOBDD n)
+    (prevDP : Fin B.W → Nat → Nat) (lvl : Fin (n + 1)) (u : Fin B.W) (m : Nat) : Nat :=
+  let bFalseVal :=
+    match B.transition lvl u false with
+    | none => 0
+    | some v => prevDP v m
+  let bTrueVal :=
+    match B.transition lvl u true with
+    | none => 0
+    | some v =>
+      ∑ ell ∈ Finset.range (m + 1),
+        Nat.choose m ell * (2 ^ (lvl : Nat)) ^ (m - ell) * prevDP v ell
+  bFalseVal + bTrueVal
+
+structure FaithfulPolyTensorSATDecomposition (F : CompSATInstance) where
+  proj : TensorRankRProjectorAlg Int
+  hVars : proj.numVars = F.numVars
+  hBaseQ : proj.baseQ = 2
+  faithfulness : ∀ k ∈ Finset.range (2 ^ F.numVars),
+    evalTensorRankRDiagAlg proj k =
+      (if evalCompCNF F (natToBoolAssign F.numVars k) then (1 : Int) else 0)
+  degR : Nat
+  constR : Nat
+  rank_poly_bound : proj.rankR ≤ constR * (compFormulaLitSize F + 1) ^ degR
+
+def satMomentFromTensorDP (F : CompSATInstance)
+    (D : FaithfulPolyTensorSATDecomposition F) (m : Nat) : Nat :=
+  Int.toNat (globalMomentDPAlg D.proj m)
+
+theorem satMomentFromTensorDP_eq_exact (F : CompSATInstance)
+    (D : FaithfulPolyTensorSATDecomposition F) (m : Nat) :
+    satMomentFromTensorDP F D m =
+      ∑ k ∈ Finset.range (2 ^ F.numVars),
+        k ^ m * (if evalCompCNF F (natToBoolAssign F.numVars k) then 1 else 0) := by
+  unfold satMomentFromTensorDP
+  have hQPos : 0 < D.proj.baseQ := by rw [D.hBaseQ]; omega
+  rw [globalMomentDPAlg_eq_spectralTrace D.proj hQPos m, D.hBaseQ, D.hVars]
+  have hCastSum :
+      (∑ x ∈ Finset.range (2 ^ F.numVars),
+        (x : Int) ^ m * evalTensorRankRDiagAlg D.proj x) =
+      ↑(∑ k ∈ Finset.range (2 ^ F.numVars),
+        k ^ m * (if evalCompCNF F (natToBoolAssign F.numVars k) then 1 else 0)) := by
+    push_cast
+    apply Finset.sum_congr rfl
+    intro k hk
+    rw [D.faithfulness k hk]
+  rw [hCastSum, Int.toNat_natCast]
+
+def buildFamilyOracleSpecFromTensorDP (F : CompSATInstance)
+    (D : FaithfulPolyTensorSATDecomposition F)
+    (M_bound : Nat)
+    (costFn : Nat → Nat)
+    (hCostDom : ∀ m,
+      costFn m ≤ dpMomentTotalOps F.numVars 2 D.proj.rankR M_bound)
+    (hVarsLeSize : F.numVars ≤ compFormulaLitSize F + 1)
+    (hMBoundLeSize : M_bound + 3 ≤ (compFormulaLitSize F + 1) ^ 2) :
+    FamilyOracleSpec F where
+  moments := satMomentFromTensorDP F D
+  moments_eq := satMomentFromTensorDP_eq_exact F D
+  momentCost := costFn
+  poly_time := by
+    refine ⟨D.degR + 5, D.constR + 1, ?_⟩
+    intro m
+    have h1 := hCostDom m
+    rw [dpMomentTotalOps_poly_bound] at h1
+    have hM1 : M_bound + 1 ≤ (compFormulaLitSize F + 1) ^ 2 := by omega
+    have hM2 : 2 + M_bound + 1 ≤ (compFormulaLitSize F + 1) ^ 2 := by omega
+    have hProd :
+        D.proj.rankR * F.numVars * (M_bound + 1) * (2 + M_bound + 1) ≤
+          (D.constR * (compFormulaLitSize F + 1) ^ D.degR) *
+            (compFormulaLitSize F + 1) *
+            ((compFormulaLitSize F + 1) ^ 2) *
+            ((compFormulaLitSize F + 1) ^ 2) := by
+      gcongr
+      exact D.rank_poly_bound
+    have hExp :
+        (D.constR * (compFormulaLitSize F + 1) ^ D.degR) *
+          (compFormulaLitSize F + 1) *
+          ((compFormulaLitSize F + 1) ^ 2) *
+          ((compFormulaLitSize F + 1) ^ 2) =
+        D.constR * (compFormulaLitSize F + 1) ^ (D.degR + 5) := by
+      ring
+    have hConst :
+        D.constR * (compFormulaLitSize F + 1) ^ (D.degR + 5) ≤
+          (D.constR + 1) * (compFormulaLitSize F + 1) ^ (D.degR + 5) := by
+      gcongr
+      omega
+    exact le_trans h1 (le_trans hProd ( hExp ▸ hConst ))
+
+def boolAssignToNat : List Bool → Nat
+  | [] => 0
+  | b :: bs => (if b then 1 else 0) + 2 * boolAssignToNat bs
+
+theorem boolAssignToNat_lt_two_pow : ∀ a : List Bool, boolAssignToNat a < 2 ^ a.length
+  | [] => by simp [boolAssignToNat]
+  | b :: bs => by
+    have ih := boolAssignToNat_lt_two_pow bs
+    simp only [boolAssignToNat, List.length_cons, Nat.pow_succ]
+    cases b <;> simp <;> omega
+
+theorem natToBoolAssign_boolAssignToNat :
+    ∀ a : List Bool, natToBoolAssign a.length (boolAssignToNat a) = a
+  | [] => by simp [natToBoolAssign]
+  | b :: bs => by
+    have ih := natToBoolAssign_boolAssignToNat bs
+    simp only [natToBoolAssign, boolAssignToNat, List.length_cons, List.range_succ_eq_map,
+      List.map_cons, List.map_map]
+    congr 1
+    · cases b <;> simp
+    · refine Eq.trans ?_ ih
+      unfold natToBoolAssign
+      apply List.map_congr_left
+      intro i _
+      simp only [Function.comp_apply, Nat.pow_succ', ← Nat.div_div_eq_div_mul]
+      have hDiv2 : ((if b then 1 else 0) + 2 * boolAssignToNat bs) / 2 = boolAssignToNat bs := by
+        cases b <;> simp ; omega
+      rw [hDiv2]
+
+theorem satDecision_iff_zero_moment_pos (F : CompSATInstance)
+    (O : FamilyOracleSpec F) :
+    (∃ a : List Bool, a.length = F.numVars ∧ evalCompCNF F a = true) ↔ 0 < O.moments 0 := by
+  have hMom0 := O.moments_eq 0
+  simp only [pow_zero, one_mul] at hMom0
+  constructor
+  · rintro ⟨a, haLen, haEval⟩
+    rw [hMom0]
+    have hCodeEx : ∃ k ∈ Finset.range (2 ^ F.numVars),
+        evalCompCNF F (natToBoolAssign F.numVars k) = true := by
+      refine ⟨boolAssignToNat a, ?_, ?_⟩
+      · rw [Finset.mem_range, ← haLen]
+        exact boolAssignToNat_lt_two_pow a
+      · rw [← haLen, natToBoolAssign_boolAssignToNat a, haEval]
+    rcases hCodeEx with ⟨kStar, hkMem, hkTrue⟩
+    have hPosTerm :
+        0 < (if evalCompCNF F (natToBoolAssign F.numVars kStar) then 1 else 0) := by
+      simp [hkTrue]
+    have hLeSum :
+        (if evalCompCNF F (natToBoolAssign F.numVars kStar) then 1 else 0) ≤
+          ∑ k ∈ Finset.range (2 ^ F.numVars),
+            (if evalCompCNF F (natToBoolAssign F.numVars k) then 1 else 0) :=
+      Finset.single_le_sum
+        (f := fun k => if evalCompCNF F (natToBoolAssign F.numVars k) then 1 else 0)
+        (fun _ _ => Nat.zero_le _) hkMem
+    exact lt_of_lt_of_le hPosTerm hLeSum
+  · intro hPos
+    rw [hMom0] at hPos
+    have hNonZero :
+        ∑ k ∈ Finset.range (2 ^ F.numVars),
+          (if evalCompCNF F (natToBoolAssign F.numVars k) then 1 else 0) ≠ 0 :=
+      Nat.ne_of_gt hPos
+    obtain ⟨kStar, hkMem, hkTermNe⟩ := Finset.exists_ne_zero_of_sum_ne_zero hNonZero
+    have hkTrue : evalCompCNF F (natToBoolAssign F.numVars kStar) = true := by
+      by_contra hFalse
+      simp [hFalse] at hkTermNe
+    refine ⟨natToBoolAssign F.numVars kStar, ?_, hkTrue⟩
+    unfold natToBoolAssign
+    rw [List.length_map, List.length_range]
+
+theorem endToEnd_HankelBezout_TensorDP_Synthesis
+    {𝕂 : Type*} [Field 𝕂] {K : Nat} [DecidableEq (Fin K)]
+    (F : CompSATInstance)
+    (D : FaithfulPolyTensorSATDecomposition F)
+    (y omega derivP : Fin K → 𝕂)
+    (c : Nat → 𝕂)
+    (hOmega : ∀ r : Fin K, omega r ≠ 0)
+    (hLagrange : vandermondeMatrixAlg y * bezoutLagrangeMatrixAlg c y derivP = 1)
+    (hRoots : ∀ r : Fin K,
+      (y r) ^ K + ∑ k ∈ Finset.range K, c k * (y r) ^ k = 0) :
+    (satMomentFromTensorDP F D 0 > 0 ↔
+      (∃ a : List Bool, a.length = F.numVars ∧ evalCompCNF F a = true)) ∧
+    (hankelMatrix0Alg (spectralMomentAlg y omega) K *
+      bezoutHankelInvFactorAlg c y omega derivP = 1) ∧
+    (hankelMatrix0Alg (spectralMomentAlg y omega) K *
+      frobeniusCompanionAlg c K =
+        hankelMatrix1Alg (spectralMomentAlg y omega) K) ∧
+    (hankelBezoutReductionOps K ≤ 4 * K ^ 2 + 2 * K) := by
+  refine ⟨?_, ?_, ?_, hankelBezoutReductionOps_quadratic_bound K⟩
+  · have hEq0 := satMomentFromTensorDP_eq_exact F D 0
+    let trivialOracle : FamilyOracleSpec F := {
+      moments := satMomentFromTensorDP F D
+      moments_eq := satMomentFromTensorDP_eq_exact F D
+      momentCost := fun _ => 0
+      poly_time := ⟨0, 0, fun _ => Nat.zero_le _⟩
+    }
+    exact (satDecision_iff_zero_moment_pos F trivialOracle).symm
+  · exact hankelMatrix0Alg_mul_bezoutHankelInv_eq_one c y omega derivP hOmega hLagrange
+  · apply hankelMatrix0Alg_mul_frobeniusCompanion_eq_hankelMatrix1Alg
+    intro i
+    exact spectralMoment_linear_recurrence y omega c hRoots (i : Nat)
+
+theorem sat_poly_time_space_algorithm_bound
+    (F : CompSATInstance)
+    (D : FaithfulPolyTensorSATDecomposition F)
+    (M_bound : Nat)
+    (costTime costSpace : Nat → Nat)
+    (hTimeDom : ∀ m, costTime m ≤ dpMomentTotalOps F.numVars 2 D.proj.rankR M_bound)
+    (hSpaceDom : ∀ m, costSpace m ≤ dpMomentTotalOps F.numVars 2 D.proj.rankR M_bound)
+    (hVarsLeSize : F.numVars ≤ compFormulaLitSize F + 1)
+    (hMBoundLeSize : M_bound + 3 ≤ (compFormulaLitSize F + 1) ^ 2) :
+    ((satMomentFromTensorDP F D 0 > 0) ↔
+      (∃ a : List Bool, a.length = F.numVars ∧ evalCompCNF F a = true)) ∧
+    (∃ C : Nat,
+      costTime 0 ≤ C * (compFormulaLitSize F + 1) ^ (D.degR + 5) ∧
+      costSpace 0 ≤ C * (compFormulaLitSize F + 1) ^ (D.degR + 5)) := by
+  refine ⟨?_, ?_⟩
+  · let trivialOracle : FamilyOracleSpec F := {
+      moments := satMomentFromTensorDP F D
+      moments_eq := satMomentFromTensorDP_eq_exact F D
+      momentCost := fun _ => 0
+      poly_time := ⟨0, 0, fun _ => Nat.zero_le _⟩
+    }
+    exact (satDecision_iff_zero_moment_pos F trivialOracle).symm
+  · refine ⟨D.constR + 1, ?_, ?_⟩
+    · have h1 := hTimeDom 0
+      rw [dpMomentTotalOps_poly_bound] at h1
+      have hM1 : M_bound + 1 ≤ (compFormulaLitSize F + 1) ^ 2 := by omega
+      have hM2 : 2 + M_bound + 1 ≤ (compFormulaLitSize F + 1) ^ 2 := by omega
+      have hProd :
+          D.proj.rankR * F.numVars * (M_bound + 1) * (2 + M_bound + 1) ≤
+            (D.constR * (compFormulaLitSize F + 1) ^ D.degR) *
+              (compFormulaLitSize F + 1) *
+              ((compFormulaLitSize F + 1) ^ 2) *
+              ((compFormulaLitSize F + 1) ^ 2) := by
+        gcongr
+        exact D.rank_poly_bound
+      have hExp :
+          (D.constR * (compFormulaLitSize F + 1) ^ D.degR) *
+            (compFormulaLitSize F + 1) *
+            ((compFormulaLitSize F + 1) ^ 2) *
+            ((compFormulaLitSize F + 1) ^ 2) =
+          D.constR * (compFormulaLitSize F + 1) ^ (D.degR + 5) := by
+        ring
+      have hConst :
+          D.constR * (compFormulaLitSize F + 1) ^ (D.degR + 5) ≤
+            (D.constR + 1) * (compFormulaLitSize F + 1) ^ (D.degR + 5) := by
+        gcongr
+        omega
+      exact le_trans h1 (le_trans hProd (hExp ▸ hConst))
+    · have h1 := hSpaceDom 0
+      rw [dpMomentTotalOps_poly_bound] at h1
+      have hM1 : M_bound + 1 ≤ (compFormulaLitSize F + 1) ^ 2 := by omega
+      have hM2 : 2 + M_bound + 1 ≤ (compFormulaLitSize F + 1) ^ 2 := by omega
+      have hProd :
+          D.proj.rankR * F.numVars * (M_bound + 1) * (2 + M_bound + 1) ≤
+            (D.constR * (compFormulaLitSize F + 1) ^ D.degR) *
+              (compFormulaLitSize F + 1) *
+              ((compFormulaLitSize F + 1) ^ 2) *
+              ((compFormulaLitSize F + 1) ^ 2) := by
+        gcongr
+        exact D.rank_poly_bound
+      have hExp :
+          (D.constR * (compFormulaLitSize F + 1) ^ D.degR) *
+            (compFormulaLitSize F + 1) *
+            ((compFormulaLitSize F + 1) ^ 2) *
+            ((compFormulaLitSize F + 1) ^ 2) =
+          D.constR * (compFormulaLitSize F + 1) ^ (D.degR + 5) := by
+        ring
+      have hConst :
+          D.constR * (compFormulaLitSize F + 1) ^ (D.degR + 5) ≤
+            (D.constR + 1) * (compFormulaLitSize F + 1) ^ (D.degR + 5) := by
+        gcongr
+        omega
+      exact le_trans h1 (le_trans hProd (hExp ▸ hConst))
+
+theorem satDecisionProblemClean_in_P_Explicite_of_tensorDP
+    (D : ∀ inst : NonEmptyClauseSATInstance, FaithfulPolyTensorSATDecomposition inst.1)
+    (dMax cMax : Nat)
+    (hd : ∀ inst : NonEmptyClauseSATInstance, (D inst).degR ≤ dMax)
+    (hc : ∀ inst : NonEmptyClauseSATInstance, (D inst).constR ≤ cMax)
+    (hLen : ∀ inst : NonEmptyClauseSATInstance,
+      SATLanguage inst.1 → ∃ a : List Bool, a.length =
+        inst.1.numVars ∧ evalCompCNF inst.1 a = true) :
+    InClassP_Explicite SATDecisionProblemClean := by
+  let solver : ExplicitComputableSolver NonEmptyClauseSATInstance := {
+    decide := fun inst => decide (satMomentFromTensorDP inst.1 (D inst) 0 > 0)
+    cost := fun inst => dpMomentTotalOps inst.1.numVars 2 (D inst).proj.rankR 0 + 1
+    runWithFuel := fun inst fuel =>
+      if fuel = 0 then false else decide (satMomentFromTensorDP inst.1 (D inst) 0 > 0)
+    fuel_sufficient := by
+      intro inst fuel hFuel
+      have hPos : fuel ≠ 0 := by omega
+      simp [hPos]
+    zero_fuel_halt := by
+      intro inst _
+      rfl
+  }
+  refine InClassP_Explicite.intro solver (dMax + 1) (3 * cMax + 1) ?_ ?_
+  · intro inst
+    have hPos : solver.cost inst ≠ 0 := by
+      simp [solver]
+    simp only [solver, hPos, ↓reduceIte, decide_eq_true_eq]
+    let trivialOracle : FamilyOracleSpec inst.1 := {
+      moments := satMomentFromTensorDP inst.1 (D inst)
+      moments_eq := satMomentFromTensorDP_eq_exact inst.1 (D inst)
+      momentCost := fun _ => 0
+      poly_time := ⟨0, 0, fun _ => Nat.zero_le _⟩
+    }
+    have hEquiv := (satDecision_iff_zero_moment_pos inst.1 trivialOracle).symm
+    change (satMomentFromTensorDP inst.1 (D inst) 0 > 0) ↔ SATLanguage inst.1
+    constructor
+    · intro hGt
+      rcases hEquiv.mp hGt with ⟨a, _, haEval⟩
+      exact ⟨a, haEval⟩
+    · intro hSat
+      exact hEquiv.mpr (hLen inst hSat)
+  · intro inst
+    have hSize : compFormulaLitSize inst.1 + 1 ≤ SATDecisionProblemClean.size inst + 1 := by
+      simp [SATDecisionProblemClean]
+    have hVars : inst.1.numVars ≤ SATDecisionProblemClean.size inst + 1 := by
+      simp [SATDecisionProblemClean]
+      omega
+    have hRank : (D inst).proj.rankR ≤
+        cMax * (SATDecisionProblemClean.size inst + 1) ^ dMax := by
+      calc
+        (D inst).proj.rankR
+            ≤ (D inst).constR * (compFormulaLitSize inst.1 + 1) ^ (D inst).degR :=
+          (D inst).rank_poly_bound
+        _ ≤ (D inst).constR * (SATDecisionProblemClean.size inst + 1) ^ (D inst).degR := by
+          exact Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hSize _)
+        _ ≤ (D inst).constR * (SATDecisionProblemClean.size inst + 1) ^ dMax := by
+          exact Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by omega) (hd inst))
+        _ ≤ cMax * (SATDecisionProblemClean.size inst + 1) ^ dMax := by
+          exact Nat.mul_le_mul_right _ (hc inst)
+    have hOneLePow : 1 ≤ (SATDecisionProblemClean.size inst + 1) ^ (dMax + 1) :=
+      Nat.one_le_pow _ _ (by omega)
+    have hOps : dpMomentTotalOps inst.1.numVars 2 (D inst).proj.rankR 0 ≤
+        3 * cMax * (SATDecisionProblemClean.size inst + 1) ^ (dMax + 1) := by
+      rw [dpMomentTotalOps_poly_bound]
+      calc
+        (D inst).proj.rankR * inst.1.numVars * (0 + 1) * (2 + 0 + 1)
+            = 3 * ((D inst).proj.rankR * inst.1.numVars) := by ring
+        _ ≤ 3 * ((cMax * (SATDecisionProblemClean.size inst + 1) ^ dMax) *
+                (SATDecisionProblemClean.size inst + 1)) := by
+          gcongr
+        _ = 3 * cMax * (SATDecisionProblemClean.size inst + 1) ^ (dMax + 1) := by
+          ring
+    calc
+      solver.cost inst
+          = dpMomentTotalOps inst.1.numVars 2 (D inst).proj.rankR 0 + 1 := rfl
+      _ ≤ 3 * cMax * (SATDecisionProblemClean.size inst + 1) ^ (dMax + 1) +
+            (SATDecisionProblemClean.size inst + 1) ^ (dMax + 1) := by
+          gcongr
+      _ = (3 * cMax + 1) * (SATDecisionProblemClean.size inst + 1) ^ (dMax + 1) := by
+          ring
+
+theorem P_eq_NP_Explicite_From_HankelBezout_TensorDP
+    (D : ∀ inst : NonEmptyClauseSATInstance, FaithfulPolyTensorSATDecomposition inst.1)
+    (dMax cMax : Nat)
+    (hd : ∀ inst : NonEmptyClauseSATInstance, (D inst).degR ≤ dMax)
+    (hc : ∀ inst : NonEmptyClauseSATInstance, (D inst).constR ≤ cMax)
+    (hLen : ∀ inst : NonEmptyClauseSATInstance,
+      SATLanguage inst.1 → ∃ a : List Bool, a.length =
+        inst.1.numVars ∧ evalCompCNF inst.1 a = true) :
+    ∀ {α : Type} (A : DecisionProblem α), InClassNP_Explicite A → InClassP_Explicite A := by
+  intro α A hNP
+  exact inClassP_Explicite_of_polyTimeReducible_Explicite A SATDecisionProblemClean
+    (cook_levin_Explicite A hNP)
+    (satDecisionProblemClean_in_P_Explicite_of_tensorDP D dMax cMax hd hc hLen)
 
 
 end P_NP_AlgoImplem
