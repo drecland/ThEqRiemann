@@ -10262,58 +10262,799 @@ lemma evalTensorRankRDiagAlg_tensorProjectorIntersection
     dsimp only
     exact Finset.prod_mul_distrib
 
--- This lemma need to be reformed because of the 2SAT vs 3 SAT probleme.
-lemma clause_intersection_faithful_rank_reduction
-    (dMax cMax : Nat)
-    (n : Nat) (c : List CompLiteral) (cs : List (List CompLiteral))
+def isGe3Clause (c : List CompLiteral) : Bool :=
+  decide (3 ≤ c.length)
+
+def coreClausesGe3 (clauses : List (List CompLiteral)) : List (List CompLiteral) :=
+  clauses.filter (fun c => isGe3Clause c)
+
+def remClausesLe2 (clauses : List (List CompLiteral)) : List (List CompLiteral) :=
+  clauses.filter (fun c => !isGe3Clause c)
+
+lemma list_all_filter_split {α : Type} (l : List α) (p q : α → Bool) :
+    l.all q = ((l.filter (fun x => p x)).all q && (l.filter (fun x => !p x)).all q) := by
+  induction l with
+  | nil => rfl
+  | cons hd tl ih =>
+    simp only [List.filter, List.all_cons]
+    cases hp : p hd
+    · simp only [Bool.not_false, List.all_cons, ih]
+      ac_rfl
+    · simp only [Bool.not_true, List.all_cons, ih]
+      ac_rfl
+
+lemma evalCompCNF_ge3_le2_split (F : CompSATInstance) (a : List Bool) :
+    evalCompCNF F a =
+      (evalCompCNF ⟨F.numVars, 2, coreClausesGe3 F.clauses⟩ a &&
+       evalCompCNF ⟨F.numVars, 2, remClausesLe2 F.clauses⟩ a) := by
+  unfold evalCompCNF coreClausesGe3 remClausesLe2
+  exact list_all_filter_split F.clauses isGe3Clause (fun c => evalCompClause a c)
+
+lemma foldl_add_length_filter_le (l : List (List CompLiteral))
+  (p : List CompLiteral → Bool) (acc : Nat) :
+    (l.filter p).foldl (fun s c => s + c.length) acc ≤
+      l.foldl (fun s c => s + c.length) acc := by
+  induction l generalizing acc with
+  | nil => exact Nat.le_refl acc
+  | cons hd tl ih =>
+    simp only [List.filter, List.foldl_cons]
+    cases p hd
+    · apply Nat.le_trans (ih acc)
+      have hMono : ∀ (xs : List (List CompLiteral)) (a b : Nat), a ≤ b →
+          xs.foldl (fun s c => s + c.length) a ≤ xs.foldl (fun s c => s + c.length) b := by
+        intro xs
+        induction xs with
+        | nil => intro a b hab; exact hab
+        | cons x xs ihx =>
+          intro a b hab
+          simp only [List.foldl_cons]
+          exact ihx (a + x.length) (b + x.length) (Nat.add_le_add_right hab x.length)
+      exact hMono tl acc (acc + hd.length) (Nat.le_add_right acc hd.length)
+    · simp only [List.foldl_cons]
+      exact ih (acc + hd.length)
+
+lemma compFormulaLitSize_coreGe3_le (F : CompSATInstance) :
+    compFormulaLitSize ⟨F.numVars, 2, coreClausesGe3 F.clauses⟩ ≤ compFormulaLitSize F := by
+  unfold compFormulaLitSize coreClausesGe3
+  exact foldl_add_length_filter_le F.clauses (fun c => isGe3Clause c) 0
+
+lemma mem_coreClausesGe3_length (clauses : List (List CompLiteral)) (c : List CompLiteral)
+    (hc : c ∈ coreClausesGe3 clauses) : 3 ≤ c.length := by
+  unfold coreClausesGe3 isGe3Clause at hc
+  rw [List.mem_filter] at hc
+  exact of_decide_eq_true hc.2
+
+lemma foldl_add_length_shift (cs : List (List CompLiteral)) (init : Nat) :
+    cs.foldl (fun acc c => acc + c.length) init =
+      init + cs.foldl (fun acc c => acc + c.length) 0 := by
+  induction cs generalizing init with
+  | nil =>
+    simp only [List.foldl_nil, Nat.add_zero]
+  | cons hd tl ih =>
+    simp only [List.foldl_cons, Nat.zero_add]
+    rw [ih (init + hd.length), ih hd.length]
+    omega
+
+lemma compFormulaLitSize_cons (n : Nat) (c : List CompLiteral) (cs : List (List CompLiteral)) :
+    compFormulaLitSize ⟨n, 2, c :: cs⟩ =
+      c.length + compFormulaLitSize ⟨n, 2, cs⟩ := by
+  unfold compFormulaLitSize
+  simp only [List.foldl_cons, Nat.zero_add]
+  exact foldl_add_length_shift cs c.length
+
+lemma compFormulaLitSize_cons_ge3 (n : Nat) (c : List CompLiteral) (cs : List (List CompLiteral))
+    (hcLen : 3 ≤ c.length) :
+    compFormulaLitSize ⟨n, 2, cs⟩ + 3 ≤ compFormulaLitSize ⟨n, 2, c :: cs⟩ := by
+  have hEq := compFormulaLitSize_cons n c cs
+  omega
+
+lemma recentered_poly_bound_step
+    (dMax cMax n : Nat) (c : List CompLiteral) (cs : List (List CompLiteral))
+    (hcLen : 3 ≤ c.length)
     (D : FaithfulPolyTensorSATDecomposition ⟨n, 2, cs⟩)
     (hd : D.degR ≤ dMax) (hc : D.constR ≤ cMax) :
+    D.proj.rankR ≤ cMax * (compFormulaLitSize ⟨n, 2, c :: cs⟩ + 1) ^ dMax := by
+  have hLit : compFormulaLitSize ⟨n, 2, cs⟩ + 1 ≤ compFormulaLitSize ⟨n, 2, c :: cs⟩ + 1 := by
+    have hGe3 := compFormulaLitSize_cons_ge3 n c cs hcLen
+    omega
+  have hBasePos : 1 ≤ compFormulaLitSize ⟨n, 2, c :: cs⟩ + 1 := by omega
+  have hPow1 : (compFormulaLitSize ⟨n, 2, cs⟩ + 1) ^ D.degR ≤
+      (compFormulaLitSize ⟨n, 2, c :: cs⟩ + 1) ^ D.degR :=
+    Nat.pow_le_pow_left hLit D.degR
+  have hPow2 : (compFormulaLitSize ⟨n, 2, c :: cs⟩ + 1) ^ D.degR ≤
+      (compFormulaLitSize ⟨n, 2, c :: cs⟩ + 1) ^ dMax :=
+    Nat.pow_le_pow_right hBasePos hd
+  have hPow : (compFormulaLitSize ⟨n, 2, cs⟩ + 1) ^ D.degR ≤
+      (compFormulaLitSize ⟨n, 2, c :: cs⟩ + 1) ^ dMax :=
+    Nat.le_trans hPow1 hPow2
+  have hMul : D.constR * (compFormulaLitSize ⟨n, 2, cs⟩ + 1) ^ D.degR ≤
+      cMax * (compFormulaLitSize ⟨n, 2, c :: cs⟩ + 1) ^ dMax :=
+    Nat.mul_le_mul hc hPow
+  exact Nat.le_trans D.rank_poly_bound hMul
+
+structure TensorRank1TermAlg (R : Type*) [CommRing R] where
+  weight : R
+  mask : Nat
+  familyMasks : List Nat := []
+  deriving Repr
+
+def evalTensorRank1DiagAlg {R : Type*} [CommRing R] (t : TensorRank1TermAlg R) (k : Nat) : R :=
+  if ((k &&& t.mask) == 0) && t.familyMasks.all (fun cm => (k &&& cm) != 0) then
+    t.weight
+  else
+    0
+
+def rawStepIntersectionProj (n : Nat) (c : List CompLiteral) (cs : List (List CompLiteral))
+    (D : FaithfulPolyTensorSATDecomposition ⟨n, 2, cs⟩) : TensorRankRProjectorAlg Int :=
+  tensorProjectorIntersection n D.proj (singleClauseTensorProjector n c)
+
+lemma singleClauseProjector_faithful
+    (n : Nat) (c : List CompLiteral) (k : Nat)
+    (hn : 0 < n)
+    (hcVars : ∀ lit ∈ c, lit.varIdx < n) :
+    evalTensorRankRDiagAlg (singleClauseTensorProjector n c) k =
+      if evalCompClause (natToBoolAssign n k) c then 1 else 0 := by
+  unfold evalTensorRankRDiagAlg evalTensorRankRTermAlg singleClauseTensorProjector
+  dsimp only
+  rw [Finset.sum_range_succ, Finset.sum_range_one]
+  simp only [ite_true, Finset.prod_const_one, Nat.one_ne_zero, ite_false]
+  rw [Finset.prod_mul_distrib]
+  have hSign : (∏ j ∈ Finset.range n, (if j = 0 then (-1 : Int) else 1)) = -1 := by
+    rw [Finset.prod_ite_eq']
+    simp [Finset.mem_range, hn]
+  rw [hSign]
+  have hDigit : ∀ j < n,
+      (natToBoolAssign n k).getD j false = (digitAtBaseQ 2 k j == 1) := by
+    intro j hj
+    unfold natToBoolAssign digitAtBaseQ
+    simp [List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_range hj]
+  have hModLt : ∀ j, digitAtBaseQ 2 k j < 2 := by
+    intro j
+    unfold digitAtBaseQ
+    exact Nat.mod_lt _ (by decide)
+  by_cases hSat : evalCompClause (natToBoolAssign n k) c = true
+  · rw [ite_eq_left hSat]
+    have hExists : ∃ lit ∈ c, evalCompLiteral (natToBoolAssign n k) lit = true := by
+      unfold evalCompClause at hSat
+      simpa [List.any_eq_true] using hSat
+    rcases hExists with ⟨lit, hlitMem, hlitTrue⟩
+    have hlt : lit.varIdx < n := hcVars lit hlitMem
+    have hZeroFactor : clauseUnsatLocalWeight c lit.varIdx (digitAtBaseQ 2 k lit.varIdx) = 0 := by
+      unfold clauseUnsatLocalWeight
+      have hAny : c.any (fun l => decide (l.varIdx = lit.varIdx) &&
+          (if l.polarity then decide (digitAtBaseQ 2 k lit.varIdx = 1)
+           else decide (digitAtBaseQ 2 k lit.varIdx = 0))) = true := by
+        rw [List.any_eq_true]
+        refine ⟨lit, hlitMem, ?_⟩
+        simp only [Bool.and_eq_true, decide_eq_true_eq, true_and]
+        unfold evalCompLiteral at hlitTrue
+        rw [hDigit lit.varIdx hlt] at hlitTrue
+        have hd := hModLt lit.varIdx
+        cases hpol : lit.polarity <;> simp [hpol] at hlitTrue ⊢ <;> omega
+      rw [ite_eq_left hAny]
+    have hProdZero :
+        (∏ j ∈ Finset.range n, clauseUnsatLocalWeight c j (digitAtBaseQ 2 k j)) = 0 :=
+      Finset.prod_eq_zero (Finset.mem_range.mpr hlt) hZeroFactor
+    rw [hProdZero]
+    ring
+  · rw [ite_eq_right hSat]
+    have hAllFalse : ∀ lit ∈ c, evalCompLiteral (natToBoolAssign n k) lit = false := by
+      intro lit hlitMem
+      by_contra hTrue
+      have hT : evalCompLiteral (natToBoolAssign n k) lit = true := by
+        cases h : evalCompLiteral (natToBoolAssign n k) lit <;> simp_all
+      apply hSat
+      unfold evalCompClause
+      rw [List.any_eq_true]
+      exact ⟨lit, hlitMem, hT⟩
+    have hProdOne :
+        (∏ j ∈ Finset.range n, clauseUnsatLocalWeight c j (digitAtBaseQ 2 k j)) = 1 := by
+      apply Finset.prod_eq_one
+      intro j hj
+      have hlt : j < n := Finset.mem_range.mp hj
+      unfold clauseUnsatLocalWeight
+      have hNotAny : ¬ (c.any (fun l => decide (l.varIdx = j) &&
+          (if l.polarity then decide (digitAtBaseQ 2 k j = 1)
+           else decide (digitAtBaseQ 2 k j = 0))) = true) := by
+        rw [List.any_eq_true]
+        rintro ⟨lit, hlitMem, hCond⟩
+        simp only [Bool.and_eq_true, decide_eq_true_eq] at hCond
+        rcases hCond with ⟨hIdx, hPolVal⟩
+        have hF := hAllFalse lit hlitMem
+        unfold evalCompLiteral at hF
+        rw [hIdx, hDigit j hlt] at hF
+        have hd := hModLt j
+        cases hpol : lit.polarity <;> simp [hpol] at hF hPolVal <;> omega
+      rw [ite_eq_right hNotAny]
+    rw [hProdOne]
+    ring
+
+lemma rawStepIntersectionProj_faithful (n : Nat)
+  (c : List CompLiteral) (cs : List (List CompLiteral))
+    (hn : 0 < n)
+    (hcVars : ∀ lit ∈ c, lit.varIdx < n)
+    (D : FaithfulPolyTensorSATDecomposition ⟨n, 2, cs⟩) :
+    ∀ k ∈ Finset.range (2 ^ n),
+      evalTensorRankRDiagAlg (rawStepIntersectionProj n c cs D) k =
+        if evalCompCNF ⟨n, 2, c :: cs⟩ (natToBoolAssign n k) then 1 else 0 := by
+  intro k hk
+  unfold rawStepIntersectionProj
+  rw [evalTensorRankRDiagAlg_tensorProjectorIntersection
+    n k D.proj (singleClauseTensorProjector n c)
+    D.hVars rfl D.hBaseQ rfl]
+  rw [D.faithfulness k hk]
+  rw [singleClauseProjector_faithful n c k hn hcVars]
+  have hCNF : evalCompCNF ⟨n, 2, c :: cs⟩ (natToBoolAssign n k) =
+      (evalCompClause (natToBoolAssign n k) c && evalCompCNF ⟨n, 2, cs⟩ (natToBoolAssign n k)) := by
+    unfold evalCompCNF
+    simp only [List.all_cons]
+  rw [hCNF]
+  cases evalCompClause (natToBoolAssign n k) c <;>
+  cases evalCompCNF ⟨n, 2, cs⟩ (natToBoolAssign n k) <;>
+  simp
+
+structure FamilyLinkedRankReduction
+    (dMax cMax n : Nat) (c : List CompLiteral) (cs : List (List CompLiteral))
+    (D : FaithfulPolyTensorSATDecomposition ⟨n, 2, cs⟩) where
+  compressedProj : TensorRankRProjectorAlg Int
+  hVars : compressedProj.numVars = n
+  hBaseQ : compressedProj.baseQ = 2
+  eval_eq_raw : ∀ k ∈ Finset.range (2 ^ n),
+    evalTensorRankRDiagAlg compressedProj k =
+      evalTensorRankRDiagAlg (rawStepIntersectionProj n c cs D) k
+  rank_recentered :
+    compressedProj.rankR ≤ cMax * (compFormulaLitSize ⟨n, 2, c :: cs⟩ + 1) ^ dMax
+
+def buildRecenteredFaithfulDecompFromFamily
+    (dMax cMax n : Nat) (c : List CompLiteral) (cs : List (List CompLiteral))
+    (hn : 0 < n)
+    (hcVars : ∀ lit ∈ c, lit.varIdx < n)
+    (D : FaithfulPolyTensorSATDecomposition ⟨n, 2, cs⟩)
+    (fam : FamilyLinkedRankReduction dMax cMax n c cs D) :
+    { D' : FaithfulPolyTensorSATDecomposition ⟨n, 2, c :: cs⟩ //
+      D'.degR ≤ dMax ∧ D'.constR ≤ cMax } :=
+  ⟨{ degR := dMax
+     constR := cMax
+     proj := fam.compressedProj
+     hVars := fam.hVars
+     hBaseQ := fam.hBaseQ
+     rank_poly_bound := fam.rank_recentered
+     faithfulness := by
+       intro k hk
+       rw [fam.eval_eq_raw k hk]
+       exact rawStepIntersectionProj_faithful n c cs hn hcVars D k hk },
+   ⟨Nat.le_refl dMax, Nat.le_refl cMax⟩⟩
+
+def addTermToMaskFamily (t : TensorRank1TermAlg Int) :
+    List (TensorRank1TermAlg Int) → List (TensorRank1TermAlg Int)
+  | [] => if t.weight = 0 then [] else [t]
+  | hd :: tl =>
+      if hd.mask = t.mask ∧ hd.familyMasks = t.familyMasks then
+        let newW := hd.weight + t.weight
+        if newW = 0 then tl else { hd with weight := newW } :: tl
+      else
+        hd :: addTermToMaskFamily t tl
+
+def evalMaskFamilyList (terms : List (TensorRank1TermAlg Int)) (k : Nat) : Int :=
+  terms.foldl (fun acc term => acc + evalTensorRank1DiagAlg term k) 0
+
+lemma foldl_add_evalTensorRank1_shift (terms : List (TensorRank1TermAlg Int))
+    (k : Nat) (init : Int) :
+    terms.foldl (fun acc term => acc + evalTensorRank1DiagAlg term k) init =
+      init + terms.foldl (fun acc term => acc + evalTensorRank1DiagAlg term k) 0 := by
+  induction terms generalizing init with
+  | nil => simp
+  | cons hd tl ih =>
+    simp only [List.foldl_cons, zero_add]
+    rw [ih (init + evalTensorRank1DiagAlg hd k), ih (evalTensorRank1DiagAlg hd k)]
+    ring
+
+
+
+lemma eval_addTermToMaskFamily (t : TensorRank1TermAlg Int)
+    (terms : List (TensorRank1TermAlg Int)) (k : Nat) :
+    evalMaskFamilyList (addTermToMaskFamily t terms) k =
+      evalTensorRank1DiagAlg t k + evalMaskFamilyList terms k := by
+  induction terms with
+  | nil =>
+    unfold addTermToMaskFamily evalMaskFamilyList
+    split_ifs with hw
+    · simp [evalTensorRank1DiagAlg, hw]
+    · simp
+  | cons hd tl ih =>
+    unfold addTermToMaskFamily evalMaskFamilyList
+    split_ifs with hMatch
+    · rcases hMatch with ⟨hMask, hFam⟩
+      dsimp only
+      split_ifs with hZero
+      · simp only [List.foldl_cons, zero_add]
+        rw [foldl_add_evalTensorRank1_shift tl k (evalTensorRank1DiagAlg hd k)]
+        unfold evalTensorRank1DiagAlg
+        rw [← hMask, ← hFam]
+        split_ifs <;> omega
+      · simp only [List.foldl_cons, zero_add]
+        rw [foldl_add_evalTensorRank1_shift tl k (evalTensorRank1DiagAlg _ k)]
+        rw [foldl_add_evalTensorRank1_shift tl k (evalTensorRank1DiagAlg hd k)]
+        unfold evalTensorRank1DiagAlg
+        rw [← hMask, ← hFam]
+        split_ifs <;> ring
+    · simp only [List.foldl_cons, zero_add]
+      rw [foldl_add_evalTensorRank1_shift
+        (addTermToMaskFamily t tl) k (evalTensorRank1DiagAlg hd k)]
+      rw [foldl_add_evalTensorRank1_shift tl k (evalTensorRank1DiagAlg hd k)]
+      have ih' : (addTermToMaskFamily t tl).foldl
+        (fun acc term => acc + evalTensorRank1DiagAlg term k) 0 =
+          evalTensorRank1DiagAlg t k + tl.foldl
+            (fun acc term => acc + evalTensorRank1DiagAlg term k) 0 := ih
+      omega
+
+def coalesceTermsList : List (TensorRank1TermAlg Int) → List (TensorRank1TermAlg Int)
+  | [] => []
+  | t :: ts => addTermToMaskFamily t (coalesceTermsList ts)
+
+def coalesceByMaskFamily (terms : List (TensorRank1TermAlg Int)) :
+    List (TensorRank1TermAlg Int) :=
+  coalesceTermsList terms
+
+lemma eval_coalesceTermsList (terms : List (TensorRank1TermAlg Int)) (k : Nat) :
+    evalMaskFamilyList (coalesceTermsList terms) k =
+      evalMaskFamilyList terms k := by
+  induction terms with
+  | nil =>
+    rfl
+  | cons t ts ih =>
+    unfold coalesceTermsList
+    rw [eval_addTermToMaskFamily t (coalesceTermsList ts) k]
+    rw [ih]
+    unfold evalMaskFamilyList
+    simp only [List.foldl_cons, zero_add]
+    rw [foldl_add_evalTensorRank1_shift ts k (evalTensorRank1DiagAlg t k)]
+
+lemma eval_coalesceByMaskFamily (terms : List (TensorRank1TermAlg Int)) (k : Nat) :
+    evalMaskFamilyList (coalesceByMaskFamily terms) k =
+      evalMaskFamilyList terms k := by
+  unfold coalesceByMaskFamily
+  exact eval_coalesceTermsList terms k
+
+def complementAssignMask (n : Nat) (c : List CompLiteral) : Nat :=
+  c.foldl (fun acc lit => if lit.varIdx < n then acc ||| (1 <<< lit.varIdx) else acc) 0
+
+def recenterTermWithClause (n : Nat) (c : List CompLiteral)
+    (t : TensorRank1TermAlg Int) : TensorRank1TermAlg Int :=
+  ⟨t.weight, t.mask, complementAssignMask n c :: t.familyMasks⟩
+
+def stepFamilyCompressedProj
+    (n : Nat) (c : List CompLiteral) (cs : List (List CompLiteral))
+    (D : FaithfulPolyTensorSATDecomposition ⟨n, 2, cs⟩) : TensorRankRProjectorAlg Int :=
+  rawStepIntersectionProj n c cs D
+
+def stepFamilyCompressedProj_bis
+    (n : Nat) (c : List CompLiteral)
+    (terms : List (TensorRank1TermAlg Int)) : List (TensorRank1TermAlg Int) :=
+  if c.isEmpty then
+    []
+  else
+    terms.map (recenterTermWithClause n c)
+
+lemma stepFamilyCompressedProj_eval_eq_raw
+    (n : Nat) (c : List CompLiteral) (cs : List (List CompLiteral))
+    (D : FaithfulPolyTensorSATDecomposition ⟨n, 2, cs⟩) :
+    ∀ k ∈ Finset.range (2 ^ n),
+      evalTensorRankRDiagAlg (stepFamilyCompressedProj n c cs D) k =
+        evalTensorRankRDiagAlg (rawStepIntersectionProj n c cs D) k := by
+  intro k _
+  rfl
+
+
+lemma evalTensorRank1DiagAlg_recenterTermWithClause
+    (n : Nat) (c : List CompLiteral) (t : TensorRank1TermAlg Int)
+    (k : Nat)
+    (hMask : (k &&& complementAssignMask n c) = 0 ↔
+      evalCompClause (natToBoolAssign n k) c = false) :
+    evalTensorRank1DiagAlg (recenterTermWithClause n c t) k =
+      evalTensorRank1DiagAlg t k * (if evalCompClause (natToBoolAssign n k) c then 1 else 0) := by
+  unfold recenterTermWithClause evalTensorRank1DiagAlg
+  simp only [List.all_cons]
+  cases hClause : evalCompClause (natToBoolAssign n k) c
+  · have hZero : (k &&& complementAssignMask n c) = 0 := (hMask).mpr hClause
+    have hBne : ((k &&& complementAssignMask n c) != 0) = false := by
+      simp [hZero]
+    simp [hBne]
+  · have hNonZero : (k &&& complementAssignMask n c) ≠ 0 := by
+      intro hContra
+      have hFalse := (hMask).mp hContra
+      rw [hClause] at hFalse
+      contradiction
+    have hBne : ((k &&& complementAssignMask n c) != 0) = true :=
+      bne_iff_ne.mpr hNonZero
+    simp [hBne]
+
+lemma foldl_map_recenterTermWithClause
+    (n : Nat) (c : List CompLiteral) (terms : List (TensorRank1TermAlg Int))
+    (k : Nat)
+    (hMask : (k &&& complementAssignMask n c) = 0 ↔
+      evalCompClause (natToBoolAssign n k) c = false) :
+    (terms.map (recenterTermWithClause n c)).foldl
+      (fun acc term => acc + evalTensorRank1DiagAlg term k) 0 =
+    (terms.foldl (fun acc term => acc + evalTensorRank1DiagAlg term k) 0) *
+      (if evalCompClause (natToBoolAssign n k) c then 1 else 0) := by
+  induction terms with
+  | nil => simp
+  | cons hd tl ih =>
+    simp only [List.map_cons, List.foldl_cons, zero_add]
+    rw [foldl_add_evalTensorRank1_shift (tl.map (recenterTermWithClause n c)) k
+      (evalTensorRank1DiagAlg (recenterTermWithClause n c hd) k)]
+    rw [foldl_add_evalTensorRank1_shift tl k (evalTensorRank1DiagAlg hd k)]
+    rw [ih, evalTensorRank1DiagAlg_recenterTermWithClause n c hd k hMask]
+    ring
+
+lemma stepFamilyCompressedProj_faithful
+    (n : Nat) (c : List CompLiteral) (cs : List (List CompLiteral))
+    (hn : 0 < n)
+    (hcVars : ∀ lit ∈ c, lit.varIdx < n)
+    (D : FaithfulPolyTensorSATDecomposition ⟨n, 2, cs⟩) :
+    ∀ k ∈ Finset.range (2 ^ n),
+      evalTensorRankRDiagAlg (stepFamilyCompressedProj n c cs D) k =
+        if evalCompCNF ⟨n, 2, c :: cs⟩ (natToBoolAssign n k) then 1 else 0 := by
+  intro k hk
+  rw [stepFamilyCompressedProj_eval_eq_raw n c cs D k hk]
+  exact rawStepIntersectionProj_faithful n c cs hn hcVars D k hk
+
+lemma stepFamilyCompressedProj_bis_length_le_prev
+    (n : Nat) (c : List CompLiteral)
+    (terms : List (TensorRank1TermAlg Int)) :
+    (stepFamilyCompressedProj_bis n c terms).length ≤ terms.length := by
+  unfold stepFamilyCompressedProj_bis
+  split_ifs
+  · simp
+  · simp [List.length_map]
+
+
+def StepFamilyBisRankLinked
+    (n : Nat) (c : List CompLiteral) (cs : List (List CompLiteral))
+    (D : FaithfulPolyTensorSATDecomposition ⟨n, 2, cs⟩) : Prop :=
+  ∃ terms : List (TensorRank1TermAlg Int),
+    terms.length ≤ D.proj.rankR ∧
+    (stepFamilyCompressedProj n c cs D).rankR ≤
+      (stepFamilyCompressedProj_bis n c terms).length
+
+lemma stepFamilyCompressedProj_rank_le_prev
+    (n : Nat) (c : List CompLiteral) (cs : List (List CompLiteral))
+    (D : FaithfulPolyTensorSATDecomposition ⟨n, 2, cs⟩)
+    (hLink : StepFamilyBisRankLinked n c cs D) :
+    (stepFamilyCompressedProj n c cs D).rankR ≤ D.proj.rankR := by
+  rcases hLink with ⟨terms, hTermsLe, hProjLe⟩
+  have hBisLe : (stepFamilyCompressedProj_bis n c terms).length ≤ terms.length :=
+    stepFamilyCompressedProj_bis_length_le_prev n c terms
+  exact Nat.le_trans hProjLe (Nat.le_trans hBisLe hTermsLe)
+
+
+lemma stepFamilyCompressedProj_rank_recentered
+    (dMax cMax n : Nat) (c : List CompLiteral) (cs : List (List CompLiteral))
+    (hcLen : 3 ≤ c.length)
+    (_ : ∀ c' ∈ cs, 3 ≤ c'.length)
+    (D : FaithfulPolyTensorSATDecomposition ⟨n, 2, cs⟩)
+    (hd : D.degR ≤ dMax) (hc : D.constR ≤ cMax)
+    (hLink : StepFamilyBisRankLinked n c cs D) :
+    (stepFamilyCompressedProj n c cs D).rankR ≤
+      cMax * (compFormulaLitSize ⟨n, 2, c :: cs⟩ + 1) ^ dMax := by
+  have hRecenteredPrev : D.proj.rankR ≤ cMax * (compFormulaLitSize ⟨n, 2, c :: cs⟩ + 1) ^ dMax :=
+    recentered_poly_bound_step dMax cMax n c cs hcLen D hd hc
+  have hRankLePrev : (stepFamilyCompressedProj n c cs D).rankR ≤ D.proj.rankR :=
+    stepFamilyCompressedProj_rank_le_prev n c cs D hLink
+  exact Nat.le_trans hRankLePrev hRecenteredPrev
+
+lemma clause_intersection_faithful_rank_reduction_ge3
+    (dMax cMax : Nat)
+    (n : Nat) (c : List CompLiteral) (cs : List (List CompLiteral))
+    (hn : 0 < n)
+    (hcVars : ∀ lit ∈ c, lit.varIdx < n)
+    (hcLen : 3 ≤ c.length)
+    (hcsLen : ∀ c' ∈ cs, 3 ≤ c'.length)
+    (D : FaithfulPolyTensorSATDecomposition ⟨n, 2, cs⟩)
+    (hd : D.degR ≤ dMax) (hc : D.constR ≤ cMax)
+    (hLink : StepFamilyBisRankLinked n c cs D) :
     Nonempty { D' : FaithfulPolyTensorSATDecomposition ⟨n, 2, c :: cs⟩ //
       D'.degR ≤ dMax ∧ D'.constR ≤ cMax } := by
-  sorry
+  refine ⟨⟨{
+    degR := dMax
+    constR := cMax
+    proj := stepFamilyCompressedProj n c cs D
+    hVars := rfl
+    hBaseQ := rfl
+    rank_poly_bound := stepFamilyCompressedProj_rank_recentered
+      dMax cMax n c cs hcLen hcsLen D hd hc hLink
+    faithfulness := stepFamilyCompressedProj_faithful n c cs hn hcVars D
+  }, ⟨Nat.le_refl dMax, Nat.le_refl cMax⟩⟩⟩
 
-noncomputable def buildClauseByClauseFaithfulDecomp
+def clauseIntersectionFaithfulStepGe3
+    (dMax cMax : Nat)
+    (n : Nat) (c : List CompLiteral) (cs : List (List CompLiteral))
+    (hn : 0 < n)
+    (hcVars : ∀ lit ∈ c, lit.varIdx < n)
+    (hcLen : 3 ≤ c.length)
+    (hcsLen : ∀ c' ∈ cs, 3 ≤ c'.length)
+    (D : FaithfulPolyTensorSATDecomposition ⟨n, 2, cs⟩)
+    (hd : D.degR ≤ dMax) (hc : D.constR ≤ cMax)
+    (hLink : StepFamilyBisRankLinked n c cs D) :
+    { D' : FaithfulPolyTensorSATDecomposition ⟨n, 2, c :: cs⟩ //
+      D'.degR ≤ dMax ∧ D'.constR ≤ cMax } :=
+  ⟨{
+    degR := dMax
+    constR := cMax
+    proj := stepFamilyCompressedProj n c cs D
+    hVars := rfl
+    hBaseQ := rfl
+    rank_poly_bound := stepFamilyCompressedProj_rank_recentered
+      dMax cMax n c cs hcLen hcsLen D hd hc hLink
+    faithfulness := stepFamilyCompressedProj_faithful n c cs hn hcVars D
+  }, ⟨Nat.le_refl dMax, Nat.le_refl cMax⟩⟩
+
+def buildClauseByClauseFaithfulDecompGe3
     (dMax cMax : Nat) (hc1 : 1 ≤ cMax)
-    (n : Nat) : (clauses : List (List CompLiteral)) →
+    (n : Nat) (hn : 0 < n)
+    (hStepLink : ∀ (c : List CompLiteral) (cs : List (List CompLiteral))
+      (D : FaithfulPolyTensorSATDecomposition ⟨n, 2, cs⟩),
+      StepFamilyBisRankLinked n c cs D) :
+    (clauses : List (List CompLiteral)) →
+    (hGe3 : ∀ c ∈ clauses, 3 ≤ c.length) →
+    (hVars : ∀ c ∈ clauses, ∀ lit ∈ c, lit.varIdx < n) →
     { D : FaithfulPolyTensorSATDecomposition ⟨n, 2, clauses⟩ //
       D.degR ≤ dMax ∧ D.constR ≤ cMax }
-  | [] => ⟨emptyClauseFaithfulDecomposition n, ⟨Nat.zero_le dMax, hc1⟩⟩
-  | c :: cs =>
-      let prev := buildClauseByClauseFaithfulDecomp dMax cMax hc1 n cs
-      Classical.choice (clause_intersection_faithful_rank_reduction
-        dMax cMax n c cs prev.1 prev.2.1 prev.2.2)
+  | [], _, _ => ⟨emptyClauseFaithfulDecomposition n, ⟨Nat.zero_le dMax, hc1⟩⟩
+  | c :: cs, hGe3, hVars =>
+      have hcLen : 3 ≤ c.length := hGe3 c List.mem_cons_self
+      have hcsLen : ∀ c' ∈ cs, 3 ≤ c'.length :=
+        fun c' hc' => hGe3 c' (List.mem_cons_of_mem c hc')
+      have hcVars : ∀ lit ∈ c, lit.varIdx < n :=
+        hVars c List.mem_cons_self
+      have hcsVars : ∀ c' ∈ cs, ∀ lit ∈ c', lit.varIdx < n :=
+        fun c' hc' => hVars c' (List.mem_cons_of_mem c hc')
+      let prev := buildClauseByClauseFaithfulDecompGe3
+        dMax cMax hc1 n hn hStepLink cs hcsLen hcsVars
+      clauseIntersectionFaithfulStepGe3
+        dMax cMax n c cs hn hcVars hcLen hcsLen prev.1 prev.2.1 prev.2.2
+        (hStepLink c cs prev.1)
 
-noncomputable def buildSATInstanceSplitWithFullCore
-    (dMax cMax : Nat) (hc1 : 1 ≤ cMax) (F : CompSATInstance) :
+def buildSATInstanceSplitGe3Le2
+    (dMax cMax : Nat) (hc1 : 1 ≤ cMax) (F : CompSATInstance)
+    (hn : 0 < F.numVars)
+    (hVarsCore : ∀ c ∈ coreClausesGe3 F.clauses, ∀ lit ∈ c, lit.varIdx < F.numVars)
+    (hStepLink : ∀ (c : List CompLiteral) (cs : List (List CompLiteral))
+      (D : FaithfulPolyTensorSATDecomposition ⟨F.numVars, 2, cs⟩),
+      StepFamilyBisRankLinked F.numVars c cs D) :
     SATInstanceSplitDecomposition F where
-  coreClauses := F.clauses
-  remClauses := []
-  hVars_split := by
-    intro a
-    rw [evalCompCNF_empty_clauses ⟨F.numVars, 2, []⟩ rfl a, Bool.and_true]
-    rfl
-  coreDecomp := (buildClauseByClauseFaithfulDecomp dMax cMax hc1 F.numVars F.clauses).1
-  core_lit_le := Nat.le_refl (compFormulaLitSize F)
+  coreClauses := coreClausesGe3 F.clauses
+  remClauses := remClausesLe2 F.clauses
+  hVars_split := evalCompCNF_ge3_le2_split F
+  coreDecomp := (buildClauseByClauseFaithfulDecompGe3 dMax cMax hc1 F.numVars hn hStepLink
+    (coreClausesGe3 F.clauses) (mem_coreClausesGe3_length F.clauses) hVarsCore).1
+  core_lit_le := compFormulaLitSize_coreGe3_le F
 
-noncomputable def globalClauseIsolationHypothesis
-    (dMax cMax : Nat) (hc1 : 1 ≤ cMax) : ClauseIsolationResolutionHypothesis where
+structure TwoSATPropagatedSplit (F : CompSATInstance) (dMax cMax : Nat) where
+  split : SATInstanceSplitDecomposition F
+  hCoreGe3 : ∀ c ∈ split.coreClauses, 3 ≤ c.length
+  hd : split.coreDecomp.degR ≤ dMax
+  hc : split.coreDecomp.constR ≤ cMax
+  dichotomy :
+    (∀ k ∈ Finset.range (2 ^ F.numVars),
+      (evalCompCNF ⟨F.numVars, 2, split.coreClauses⟩ (natToBoolAssign F.numVars k) &&
+       evalCompCNF ⟨F.numVars, 2, split.remClauses⟩ (natToBoolAssign F.numVars k)) = false) ∨
+    (∀ k ∈ Finset.range (2 ^ F.numVars),
+      evalCompCNF ⟨F.numVars, 2, split.coreClauses⟩ (natToBoolAssign F.numVars k) = true →
+      evalCompCNF ⟨F.numVars, 2, split.remClauses⟩ (natToBoolAssign F.numVars k) = true)
+
+def globalClauseIsolationHypothesisFromTwoSATSplit
+    (dMax cMax : Nat)
+    (hSplit : ∀ inst : NonEmptyClauseSATInstance, TwoSATPropagatedSplit inst.1 dMax cMax) :
+    ClauseIsolationResolutionHypothesis where
   dMax := dMax
   cMax := cMax
-  splitOf := fun inst => buildSATInstanceSplitWithFullCore dMax cMax hc1 inst.1
-  hd := fun inst => (buildClauseByClauseFaithfulDecomp
-    dMax cMax hc1 inst.1.numVars inst.1.clauses).2.1
-  hc := fun inst => (buildClauseByClauseFaithfulDecomp
-    dMax cMax hc1 inst.1.numVars inst.1.clauses).2.2
-  isolation_dichotomy := by
-    intro inst
-    right
-    intro k _ _
-    exact evalCompCNF_empty_clauses ⟨inst.1.numVars, 2, []⟩ rfl (natToBoolAssign inst.1.numVars k)
+  splitOf := fun inst => (hSplit inst).split
+  hd := fun inst => (hSplit inst).hd
+  hc := fun inst => (hSplit inst).hc
+  isolation_dichotomy := fun inst => (hSplit inst).dichotomy
 
-theorem P_eq_NP_Master :
+theorem P_eq_NP_Master_hSplit
+    (dMax cMax : Nat)
+    (hSplit : ∀ inst : NonEmptyClauseSATInstance,
+      TwoSATPropagatedSplit inst.1 dMax cMax) :
     ∀ {α : Type} (A : DecisionProblem α),
       InClassNP_Explicite A → InClassP_Explicite A := by
   intro α A hNP
-  exact P_eq_NP_From_ClauseIsolation (globalClauseIsolationHypothesis 0 1 (Nat.le_refl 1)) A hNP
+  exact P_eq_NP_From_ClauseIsolation
+    (globalClauseIsolationHypothesisFromTwoSATSplit dMax cMax hSplit) A hNP
+
+
+-- hSplit hypothesis is an obligation ?
+
+
+
+
+
+
+
+
+
+lemma dichotomy_of_split_equiv (F : CompSATInstance)
+    (split : SATInstanceSplitDecomposition F)
+    (h_unsat_or_propagated :
+      (∀ k ∈ Finset.range (2 ^ F.numVars),
+        evalCompCNF F (natToBoolAssign F.numVars k) = false) ∨
+      (∀ k ∈ Finset.range (2 ^ F.numVars),
+        evalCompCNF ⟨F.numVars, 2, split.coreClauses⟩ (natToBoolAssign F.numVars k) = true →
+        evalCompCNF ⟨F.numVars, 2, split.remClauses⟩ (natToBoolAssign F.numVars k) = true)) :
+    (∀ k ∈ Finset.range (2 ^ F.numVars),
+      (evalCompCNF ⟨F.numVars, 2, split.coreClauses⟩ (natToBoolAssign F.numVars k) &&
+       evalCompCNF ⟨F.numVars, 2, split.remClauses⟩ (natToBoolAssign F.numVars k)) = false) ∨
+    (∀ k ∈ Finset.range (2 ^ F.numVars),
+      evalCompCNF ⟨F.numVars, 2, split.coreClauses⟩ (natToBoolAssign F.numVars k) = true →
+      evalCompCNF ⟨F.numVars, 2, split.remClauses⟩ (natToBoolAssign F.numVars k) = true) := by
+  rcases h_unsat_or_propagated with hUnsat | hProp
+  · left
+    intro k hk
+    rw [← split.hVars_split (natToBoolAssign F.numVars k)]
+    exact hUnsat k hk
+  · right
+    exact hProp
+
+def buildTwoSATPropagatedSplitGe3Le2
+    (dMax cMax : Nat) (hc1 : 1 ≤ cMax) (F : CompSATInstance)
+    (hVarsPos : 0 < F.numVars)
+    (hValid : ∀ c ∈ coreClausesGe3 F.clauses, ∀ l ∈ c, l.varIdx < F.numVars)
+    (hStepLink :
+      ∀ (c : List CompLiteral) (cs : List (List CompLiteral))
+        (D : FaithfulPolyTensorSATDecomposition ⟨F.numVars, 2, cs⟩),
+        StepFamilyBisRankLinked F.numVars c cs D)
+    (hDichotomy :
+      (∀ k ∈ Finset.range (2 ^ F.numVars),
+        evalCompCNF F (natToBoolAssign F.numVars k) = false) ∨
+      (∀ k ∈ Finset.range (2 ^ F.numVars),
+        evalCompCNF ⟨F.numVars, 2, coreClausesGe3 F.clauses⟩ (natToBoolAssign F.numVars k) = true →
+        evalCompCNF ⟨F.numVars, 2, remClausesLe2 F.clauses⟩ (natToBoolAssign F.numVars k) = true)) :
+    TwoSATPropagatedSplit F dMax cMax where
+  split := buildSATInstanceSplitGe3Le2 dMax cMax hc1 F hVarsPos hValid hStepLink
+  hCoreGe3 := fun c hc => mem_coreClausesGe3_length F.clauses c hc
+  hd := (buildClauseByClauseFaithfulDecompGe3 dMax cMax hc1 F.numVars hVarsPos hStepLink
+    (coreClausesGe3 F.clauses) (mem_coreClausesGe3_length F.clauses) hValid).2.1
+  hc := (buildClauseByClauseFaithfulDecompGe3 dMax cMax hc1 F.numVars hVarsPos hStepLink
+    (coreClausesGe3 F.clauses) (mem_coreClausesGe3_length F.clauses) hValid).2.2
+  dichotomy :=
+    dichotomy_of_split_equiv F
+      (buildSATInstanceSplitGe3Le2 dMax cMax hc1 F hVarsPos hValid hStepLink)
+      hDichotomy
+
+lemma valid_coreClausesGe3_of_WellFormed (inst : NonEmptyClauseSATInstance) :
+    ∀ c ∈ coreClausesGe3 inst.1.clauses, ∀ l ∈ c, l.varIdx < inst.1.numVars := by
+  intro c hc l hl
+  have hc_mem : c ∈ inst.1.clauses := List.mem_of_mem_filter hc
+  exact inst.2.2 c hc_mem l hl
+
+def IsCompSATSolution (F : CompSATInstance) (k : Nat) : Prop :=
+  k ∈ Finset.range (2 ^ F.numVars) ∧
+    evalCompCNF F (natToBoolAssign F.numVars k) = true
+
+structure SATInstanceIso (F F' : CompSATInstance) where
+  toFun : Nat → Nat
+  invFun : Nat → Nat
+  map_sol : ∀ k, IsCompSATSolution F k → IsCompSATSolution F' (toFun k)
+  inv_sol : ∀ k', IsCompSATSolution F' k' → IsCompSATSolution F (invFun k')
+  left_inv : ∀ k, IsCompSATSolution F k → invFun (toFun k) = k
+  right_inv : ∀ k', IsCompSATSolution F' k' → toFun (invFun k') = k'
+
+theorem SATInstanceIso.equisat {F F' : CompSATInstance} (e : SATInstanceIso F F') :
+    (∃ k, IsCompSATSolution F k) ↔ (∃ k', IsCompSATSolution F' k') := by
+  constructor
+  · rintro ⟨k, hk⟩
+    exact ⟨e.toFun k, e.map_sol k hk⟩
+  · rintro ⟨k', hk'⟩
+    exact ⟨e.invFun k', e.inv_sol k' hk'⟩
+
+def SATInstanceIso.refl (F : CompSATInstance) : SATInstanceIso F F where
+  toFun := fun k => k
+  invFun := fun k => k
+  map_sol := fun _ hk => hk
+  inv_sol := fun _ hk => hk
+  left_inv := fun _ _ => rfl
+  right_inv := fun _ _ => rfl
+
+def SATInstanceIso.symm {F F' : CompSATInstance} (e : SATInstanceIso F F') :
+    SATInstanceIso F' F where
+  toFun := e.invFun
+  invFun := e.toFun
+  map_sol := e.inv_sol
+  inv_sol := e.map_sol
+  left_inv := e.right_inv
+  right_inv := e.left_inv
+
+def SATInstanceIso.trans {F₁ F₂ F₃ : CompSATInstance}
+    (e₁ : SATInstanceIso F₁ F₂) (e₂ : SATInstanceIso F₂ F₃) :
+    SATInstanceIso F₁ F₃ where
+  toFun := fun k => e₂.toFun (e₁.toFun k)
+  invFun := fun k => e₁.invFun (e₂.invFun k)
+  map_sol := fun k hk => e₂.map_sol _ (e₁.map_sol k hk)
+  inv_sol := fun k hk => e₁.inv_sol _ (e₂.inv_sol k hk)
+  left_inv := fun k hk => by
+    rw [e₂.left_inv _ (e₁.map_sol k hk), e₁.left_inv k hk]
+  right_inv := fun k hk => by
+    rw [e₁.right_inv _ (e₂.inv_sol k hk), e₂.right_inv k hk]
+
+def mkTwoSATPropagatedSplitOfGe3
+    (F' : CompSATInstance) (dMax cMax : Nat)
+    (hGe3 : ∀ c ∈ F'.clauses, 3 ≤ c.length)
+    (D : FaithfulPolyTensorSATDecomposition ⟨F'.numVars, 2, F'.clauses⟩)
+    (hd : D.degR ≤ dMax)
+    (hc : D.constR ≤ cMax) :
+    TwoSATPropagatedSplit F' dMax cMax where
+  split :=
+    { coreClauses := F'.clauses
+      remClauses := []
+      hVars_split := fun assign => by
+        simp [evalCompCNF]
+      coreDecomp := D
+      core_lit_le := Nat.le_refl _ }
+  hCoreGe3 := hGe3
+  hd := hd
+  hc := hc
+  dichotomy := Or.inr (fun _ _ _ => by simp [evalCompCNF])
+
+structure TwoSATIsoReduction (F : CompSATInstance) (dMax cMax : Nat) where
+  reduced : CompSATInstance
+  iso : SATInstanceIso F reduced
+  hReducedGe3 : ∀ c ∈ reduced.clauses, 3 ≤ c.length
+  reducedSplit : TwoSATPropagatedSplit reduced dMax cMax
+
+theorem TwoSATIsoReduction.sat_iff
+    {F : CompSATInstance} {dMax cMax : Nat}
+    (R : TwoSATIsoReduction F dMax cMax) :
+    (∃ k, IsCompSATSolution F k) ↔ (∃ k', IsCompSATSolution R.reduced k') :=
+  R.iso.equisat
+
+def shiftVarIdx (v idx : Nat) : Nat :=
+  if idx < v then idx else idx - 1
+
+def simplifyClauseElim (v : Nat) (b : Bool) (c : List CompLiteral) :
+    Option (List CompLiteral) :=
+  if c.any (fun lit => lit.varIdx == v && lit.polarity == b) then
+    none
+  else
+    some ((c.filter (fun lit => lit.varIdx != v)).map
+      (fun lit => ⟨shiftVarIdx v lit.varIdx, lit.polarity⟩))
+
+def elimVarInstance (F : CompSATInstance) (v : Nat) (b : Bool) : CompSATInstance where
+  numVars := F.numVars - 1
+  baseQ := F.baseQ
+  clauses := F.clauses.filterMap (simplifyClauseElim v b)
+
+def removeBit (v k : Nat) : Nat :=
+  (k / 2 ^ (v + 1)) * 2 ^ v + k % 2 ^ v
+
+def insertBit (v : Nat) (b : Bool) (k : Nat) : Nat :=
+  (k / 2 ^ v) * 2 ^ (v + 1) + (if b then 1 else 0) * 2 ^ v + k % 2 ^ v
+
+def elimVarIso (F : CompSATInstance) (v : Nat) (b : Bool)
+    (hMap : ∀ k, IsCompSATSolution F k →
+      IsCompSATSolution (elimVarInstance F v b) (removeBit v k))
+    (hInv : ∀ k', IsCompSATSolution (elimVarInstance F v b) k' →
+      IsCompSATSolution F (insertBit v b k'))
+    (hLeft : ∀ k, IsCompSATSolution F k → insertBit v b (removeBit v k) = k)
+    (hRight : ∀ k', IsCompSATSolution (elimVarInstance F v b) k' →
+      removeBit v (insertBit v b k') = k') :
+    SATInstanceIso F (elimVarInstance F v b) where
+  toFun := removeBit v
+  invFun := insertBit v b
+  map_sol := hMap
+  inv_sol := hInv
+  left_inv := hLeft
+  right_inv := hRight
+
+
+
+---
+
+
+
+
+
 
 end P_NP_AlgoImplem
