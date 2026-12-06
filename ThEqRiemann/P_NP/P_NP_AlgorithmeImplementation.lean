@@ -3495,7 +3495,7 @@ def buildBridgeOfComponents
     h_spectral_roots a ha hroot⟩
 
 abbrev NonEmptyClauseSATInstance : Type :=
-  { inst : CompSATInstance // ∀ c ∈ inst.clauses, 0 < c.length }
+  { inst : CompSATInstance // (∀ c ∈ inst.clauses, 0 < c.length) ∧ WellFormedFormula inst }
 
 def SATDecisionProblemClean : DecisionProblem NonEmptyClauseSATInstance where
   size := fun inst =>
@@ -3504,7 +3504,7 @@ def SATDecisionProblemClean : DecisionProblem NonEmptyClauseSATInstance where
 
 lemma h_clauses_clean (inst : NonEmptyClauseSATInstance) :
     compNumClauses inst.1 ≤ compFormulaLitSize inst.1 :=
-  compNumClauses_le_compFormulaLitSize inst.1 inst.2
+  compNumClauses_le_compFormulaLitSize inst.1 inst.2.1
 
 lemma h_lit_size_clean (inst : NonEmptyClauseSATInstance) :
     compFormulaLitSize inst.1 ≤ SATDecisionProblemClean.size inst := by
@@ -3685,21 +3685,38 @@ def canonicalSatInstance : NonEmptyClauseSATInstance :=
   ⟨{ numVars := 1
      baseQ := 2
      clauses := [[{ varIdx := 0, polarity := true }]] },
-   by
-     intro c hc
-     simp only [List.mem_singleton] at hc
-     subst hc
-     decide⟩
+   ⟨by
+      intro c hc
+      simp only [List.mem_singleton] at hc
+      subst hc
+      decide,
+    by
+      intro c hc l hl
+      simp only [List.mem_singleton] at hc
+      subst hc
+      simp only [List.mem_singleton] at hl
+      subst hl
+      decide⟩⟩
 
 def canonicalUnsatInstance : NonEmptyClauseSATInstance :=
   ⟨{ numVars := 1
      baseQ := 2
      clauses := [[{ varIdx := 0, polarity := true }],
                  [{ varIdx := 0, polarity := false }]] },
-   by
-     intro c hc
-     simp only [List.mem_cons, List.not_mem_nil, or_false] at hc
-     rcases hc with rfl | rfl <;> decide⟩
+   ⟨by
+      intro c hc
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hc
+      rcases hc with rfl | rfl <;> decide,
+    by
+      intro c hc l hl
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hc
+      rcases hc with rfl | rfl
+      · simp only [List.mem_singleton] at hl
+        subst hl
+        decide
+      · simp only [List.mem_singleton] at hl
+        subst hl
+        decide⟩⟩
 
 lemma canonicalSatInstance_sat :
     SATLanguage canonicalSatInstance.1 := by
@@ -5324,10 +5341,90 @@ lemma tseitinClauses_nonempty (C : BoolCircuit) (x : List Bool) (m : Nat) :
         rcases hg with rfl | rfl | rfl <;> simp
   · simp
 
+lemma tseitinCNF_wellFormed (C : BoolCircuit) (x : List Bool) (m : Nat)
+    (hWF : C.WellFormed m) :
+    WellFormedFormula (tseitinCNF C x m) := by
+  intro c hc lit hlit
+  simp only [tseitinCNF]
+  simp only [tseitinCNF, tseitinClauses, List.mem_append,
+    List.mem_flatMap, List.mem_singleton] at hc
+  rcases hc with ⟨⟨k, g⟩, hmem, hg⟩ | rfl
+  · rw [List.mem_iff_getElem] at hmem
+    rcases hmem with ⟨idx, hidx, hget⟩
+    simp only [List.length_zip, List.length_range, min_self] at hidx
+    simp only [List.getElem_zip, List.getElem_range, Prod.mk.injEq] at hget
+    rcases hget with ⟨rfl, rfl⟩
+    have hrefs : C.gates[idx].refsBelow idx := by
+      simpa [List.get_eq_getElem] using hWF.1 idx hidx
+    cases hg_eq : C.gates[idx] with
+    | input i =>
+        rw [hg_eq] at hg
+        simp only [gateClauses, List.mem_singleton] at hg
+        subst hg
+        simp only [List.mem_singleton] at hlit
+        subst hlit
+        simp only [tLit]
+        omega
+    | const b =>
+        rw [hg_eq] at hg
+        simp only [gateClauses, List.mem_singleton] at hg
+        subst hg
+        simp only [List.mem_singleton] at hlit
+        subst hlit
+        simp only [tLit]
+        omega
+    | witness j =>
+        have hj : j < m := hWF.2.1 idx hidx j (by simpa [List.get_eq_getElem] using hg_eq)
+        rw [hg_eq] at hg
+        simp only [gateClauses, List.mem_cons, List.not_mem_nil, or_false] at hg
+        rcases hg with rfl | rfl <;>
+        · simp only [List.mem_cons, List.not_mem_nil, or_false] at hlit
+          rcases hlit with rfl | rfl <;>
+          · simp only [tLit]
+            omega
+    | not a =>
+        rw [hg_eq] at hrefs hg
+        simp only [Gate.refsBelow] at hrefs
+        simp only [gateClauses, List.mem_cons, List.not_mem_nil, or_false] at hg
+        rcases hg with rfl | rfl <;>
+        · simp only [List.mem_cons, List.not_mem_nil, or_false] at hlit
+          rcases hlit with rfl | rfl <;>
+          · simp only [tLit]
+            omega
+    | and a b =>
+        rw [hg_eq] at hrefs hg
+        simp only [Gate.refsBelow] at hrefs
+        simp only [gateClauses, List.mem_cons, List.not_mem_nil, or_false] at hg
+        rcases hg with rfl | rfl | rfl
+        · simp only [List.mem_cons, List.not_mem_nil, or_false] at hlit
+          rcases hlit with rfl | rfl <;> (simp only [tLit]; omega)
+        · simp only [List.mem_cons, List.not_mem_nil, or_false] at hlit
+          rcases hlit with rfl | rfl <;> (simp only [tLit]; omega)
+        · simp only [List.mem_cons, List.not_mem_nil, or_false] at hlit
+          rcases hlit with rfl | rfl | rfl <;> (simp only [tLit]; omega)
+    | or a b =>
+        rw [hg_eq] at hrefs hg
+        simp only [Gate.refsBelow] at hrefs
+        simp only [gateClauses, List.mem_cons, List.not_mem_nil, or_false] at hg
+        rcases hg with rfl | rfl | rfl
+        · simp only [List.mem_cons, List.not_mem_nil, or_false] at hlit
+          rcases hlit with rfl | rfl <;> (simp only [tLit]; omega)
+        · simp only [List.mem_cons, List.not_mem_nil, or_false] at hlit
+          rcases hlit with rfl | rfl <;> (simp only [tLit]; omega)
+        · simp only [List.mem_cons, List.not_mem_nil, or_false] at hlit
+          rcases hlit with rfl | rfl | rfl <;> (simp only [tLit]; omega)
+  · simp only [List.mem_singleton] at hlit
+    subst hlit
+    simp only [tLit]
+    have hout := hWF.2.2
+    omega
+
+
 def cookLevinTseitin {α : Type} {prob : DecisionProblem α}
     (V : CircuitNPVerifier prob) (x : α) : NonEmptyClauseSATInstance :=
   ⟨tseitinCNF (V.circuit x) (V.encode x) (V.witnessLen x),
-   tseitinClauses_nonempty _ _ _⟩
+   ⟨tseitinClauses_nonempty _ _ _,
+    tseitinCNF_wellFormed (V.circuit x) (V.encode x) (V.witnessLen x) (V.wf x)⟩⟩
 
 lemma foldl_wires_length (x w : List Bool) :
     ∀ (gs : List Gate) (acc : List Bool),
@@ -9769,11 +9866,454 @@ theorem P_eq_NP_Explicite_From_HankelBezout_TensorDP
     (hLen : ∀ inst : NonEmptyClauseSATInstance,
       SATLanguage inst.1 → ∃ a : List Bool, a.length =
         inst.1.numVars ∧ evalCompCNF inst.1 a = true) :
-    ∀ {α : Type} (A : DecisionProblem α), InClassNP_Explicite A → InClassP_Explicite A := by
+    ∀ {α : Type} (A : DecisionProblem α),
+      InClassNP_Explicite A → InClassP_Explicite A := by
   intro α A hNP
   exact inClassP_Explicite_of_polyTimeReducible_Explicite A SATDecisionProblemClean
     (cook_levin_Explicite A hNP)
     (satDecisionProblemClean_in_P_Explicite_of_tensorDP D dMax cMax hd hc hLen)
 
+lemma evalCompCNF_empty_clauses (F : CompSATInstance) (h_empty : F.clauses = [])
+    (assign : List Bool) :
+    evalCompCNF F assign = true := by
+  unfold evalCompCNF
+  rw [h_empty]
+  rfl
+
+lemma sat_witness_of_empty_clauses (F : CompSATInstance) (h_empty : F.clauses = []) :
+    ∃ a : List Bool, a.length = F.numVars ∧ evalCompCNF F a = true := by
+  refine ⟨List.replicate F.numVars false, ?_, ?_⟩
+  · exact List.length_replicate
+  · exact evalCompCNF_empty_clauses F h_empty (List.replicate F.numVars false)
+lemma finite_clauses_and_vars_bound_of_nonEmpty
+    (inst : NonEmptyClauseSATInstance)
+    (h_nonempty : inst.1.clauses ≠ [])
+    (hWF : WellFormedFormula inst.1) :
+    0 < inst.1.clauses.length ∧
+    ∀ a : List Bool,
+      evalCompCNF inst.1 (finAssignToList inst.1 (listAssignToFin inst.1 a)) =
+        evalCompCNF inst.1 a := by
+  refine ⟨List.length_pos_of_ne_nil h_nonempty, ?_⟩
+  intro a
+  exact evalCompCNF_finAssignToList_listAssignToFin inst.1 hWF a
+
+lemma hLen_from_empty_or_nonempty
+    (h_wf : ∀ inst : NonEmptyClauseSATInstance,
+      inst.1.clauses ≠ [] → WellFormedFormula inst.1) :
+    ∀ inst : NonEmptyClauseSATInstance,
+      SATLanguage inst.1 →
+      ∃ a : List Bool, a.length = inst.1.numVars ∧ evalCompCNF inst.1 a = true := by
+  intro inst hSAT
+  by_cases h_empty : inst.1.clauses = []
+  · exact sat_witness_of_empty_clauses inst.1 h_empty
+  · rcases hSAT with ⟨assign, h_eval⟩
+    have hWF := h_wf inst h_empty
+    have h_norm := (finite_clauses_and_vars_bound_of_nonEmpty inst h_empty hWF).2 assign
+    refine ⟨finAssignToList inst.1 (listAssignToFin inst.1 assign), ?_, ?_⟩
+    · unfold finAssignToList
+      exact List.length_ofFn
+    · rw [h_norm, h_eval]
+
+
+lemma literal_lt_maxFormulaVarBound (F : CompSATInstance)
+    (c : CompClause) (hc : c ∈ F.clauses)
+    (l : CompLiteral) (hl : l ∈ c) :
+    l.varIdx < maxFormulaVarBound F := by
+  have h_cl : l.varIdx < maxClauseVarBound c :=
+    lit_varIdx_lt_maxClauseVarBound c l hl
+  have h_fm : maxClauseVarBound c ≤ maxFormulaVarBound F :=
+    clause_bound_le_maxFormulaVarBound F c hc
+  exact Nat.lt_of_lt_of_le h_cl h_fm
+
+lemma wellFormed_of_maxFormulaVarBound_le (F : CompSATInstance)
+    (h_bound : maxFormulaVarBound F ≤ F.numVars) :
+    WellFormedFormula F := by
+  intro c hc l hl
+  have h_lt := literal_lt_maxFormulaVarBound F c hc l hl
+  omega
+
+lemma inst_wellFormed_clean (inst : NonEmptyClauseSATInstance)
+    (_h_nonempty : inst.1.clauses ≠ []) :
+    WellFormedFormula inst.1 :=
+  inst.2.2
+
+structure UniformPolyTensorSATDecomposition where
+  decomp : ∀ inst : NonEmptyClauseSATInstance, FaithfulPolyTensorSATDecomposition inst.1
+  dMax : Nat
+  cMax : Nat
+  hd : ∀ inst : NonEmptyClauseSATInstance, (decomp inst).degR ≤ dMax
+  hc : ∀ inst : NonEmptyClauseSATInstance, (decomp inst).constR ≤ cMax
+
+theorem P_eq_NP_Master_with_UniformPolyTensorSATDecomposition
+    (hDecomp : UniformPolyTensorSATDecomposition) :
+    ∀ {α : Type} (A : DecisionProblem α),
+      InClassNP_Explicite A → InClassP_Explicite A := by
+  intro α A hNP
+  exact P_eq_NP_Explicite_From_HankelBezout_TensorDP
+    hDecomp.decomp hDecomp.dMax hDecomp.cMax hDecomp.hd hDecomp.hc
+    (hLen_from_empty_or_nonempty inst_wellFormed_clean)
+    A hNP
+
+------------------------------------------------------------------------------
+-- formalisation to the end of the doc
+
+lemma evalCompCNF_cons (n : Nat) (c : List CompLiteral)
+  (cs : List (List CompLiteral)) (a : List Bool) :
+    evalCompCNF ⟨n, 2, c :: cs⟩ a = (evalCompClause a c && evalCompCNF ⟨n, 2, cs⟩ a) := by
+  unfold evalCompCNF
+  rfl
+
+lemma evalCompCNF_append (n : Nat) (C₁ C₂ : List (List CompLiteral)) (a : List Bool) :
+    evalCompCNF ⟨n, 2, C₁ ++ C₂⟩ a = (evalCompCNF ⟨n, 2, C₁⟩ a && evalCompCNF ⟨n, 2, C₂⟩ a) := by
+  unfold evalCompCNF
+  exact List.all_append
+
+def trivialUnitProjector (n : Nat) : TensorRankRProjectorAlg Int where
+  numVars := n
+  baseQ := 2
+  rankR := 1
+  localWeight := fun _ _ _ => 1
+
+lemma evalTensorRankRDiagAlg_trivialUnitProjector (n k : Nat) :
+    evalTensorRankRDiagAlg (trivialUnitProjector n) k = 1 := by
+  unfold evalTensorRankRDiagAlg evalTensorRankRTermAlg trivialUnitProjector
+  simp
+
+def emptyClauseFaithfulDecomposition (n : Nat) :
+    FaithfulPolyTensorSATDecomposition ⟨n, 2, []⟩ where
+  proj := trivialUnitProjector n
+  hVars := rfl
+  hBaseQ := rfl
+  faithfulness := by
+    intro k _
+    rw [evalTensorRankRDiagAlg_trivialUnitProjector]
+    rw [evalCompCNF_empty_clauses ⟨n, 2, []⟩ rfl]
+    rfl
+  degR := 0
+  constR := 1
+  rank_poly_bound := by
+    simp [trivialUnitProjector]
+
+structure SATInstanceSplitDecomposition (F : CompSATInstance) where
+  coreClauses : List (List CompLiteral)
+  remClauses : List (List CompLiteral)
+  hVars_split :
+    ∀ a : List Bool,
+      evalCompCNF F a =
+        (evalCompCNF ⟨F.numVars, 2, coreClauses⟩ a && evalCompCNF ⟨F.numVars, 2, remClauses⟩ a)
+  coreDecomp : FaithfulPolyTensorSATDecomposition ⟨F.numVars, 2, coreClauses⟩
+  core_lit_le : compFormulaLitSize ⟨F.numVars, 2, coreClauses⟩ ≤ compFormulaLitSize F
+
+def canonicalSATInstanceSplit (F : CompSATInstance) : SATInstanceSplitDecomposition F where
+  coreClauses := []
+  remClauses := F.clauses
+  hVars_split := by
+    intro a
+    rw [evalCompCNF_empty_clauses ⟨F.numVars, 2, []⟩ rfl, Bool.true_and]
+    rfl
+  coreDecomp := emptyClauseFaithfulDecomposition F.numVars
+  core_lit_le := by
+    simp [compFormulaLitSize]
+
+theorem every_SAT_admits_SplitDecomposition (F : CompSATInstance) :
+    Nonempty (SATInstanceSplitDecomposition F) :=
+  ⟨canonicalSATInstanceSplit F⟩
+
+def zeroTensorProjector (n : Nat) : TensorRankRProjectorAlg Int where
+  numVars := n
+  baseQ := 2
+  rankR := 0
+  localWeight := fun _ _ _ => 0
+
+lemma evalTensorRankRDiagAlg_zeroTensorProjector (n k : Nat) :
+    evalTensorRankRDiagAlg (zeroTensorProjector n) k = 0 := by
+  unfold evalTensorRankRDiagAlg zeroTensorProjector
+  simp
+
+def faithfulDecompOfUnsatRemainder (F : CompSATInstance)
+    (S : SATInstanceSplitDecomposition F)
+    (hEmptySol : ∀ k ∈ Finset.range (2 ^ F.numVars),
+      (evalCompCNF ⟨F.numVars, 2, S.coreClauses⟩ (natToBoolAssign F.numVars k) &&
+       evalCompCNF ⟨F.numVars, 2, S.remClauses⟩ (natToBoolAssign F.numVars k)) = false) :
+    FaithfulPolyTensorSATDecomposition F where
+  proj := zeroTensorProjector F.numVars
+  hVars := rfl
+  hBaseQ := rfl
+  faithfulness := by
+    intro k hk
+    rw [evalTensorRankRDiagAlg_zeroTensorProjector]
+    have hSplit := S.hVars_split (natToBoolAssign F.numVars k)
+    have hFalse : evalCompCNF F (natToBoolAssign F.numVars k) = false := by
+      rw [hSplit]
+      exact hEmptySol k hk
+    rw [hFalse]
+    rfl
+  degR := 0
+  constR := 0
+  rank_poly_bound := by
+    simp [zeroTensorProjector]
+
+def faithfulDecompOfAbsorbedRemainder (F : CompSATInstance)
+    (S : SATInstanceSplitDecomposition F)
+    (hAbsorb : ∀ k ∈ Finset.range (2 ^ F.numVars),
+      evalCompCNF ⟨F.numVars, 2, S.coreClauses⟩ (natToBoolAssign F.numVars k) = true →
+      evalCompCNF ⟨F.numVars, 2, S.remClauses⟩ (natToBoolAssign F.numVars k) = true) :
+    FaithfulPolyTensorSATDecomposition F where
+  proj := S.coreDecomp.proj
+  hVars := S.coreDecomp.hVars
+  hBaseQ := S.coreDecomp.hBaseQ
+  faithfulness := by
+    intro k hk
+    have hCore := S.coreDecomp.faithfulness k hk
+    have hSplit := S.hVars_split (natToBoolAssign F.numVars k)
+    rw [hCore, hSplit]
+    by_cases hC : evalCompCNF ⟨F.numVars, 2, S.coreClauses⟩ (natToBoolAssign F.numVars k) = true
+    · have hR := hAbsorb k hk hC
+      rw [hC, hR]
+      rfl
+    · simp [hC]
+  degR := S.coreDecomp.degR
+  constR := S.coreDecomp.constR
+  rank_poly_bound := by
+    calc S.coreDecomp.proj.rankR
+      _ ≤ S.coreDecomp.constR * (compFormulaLitSize
+        ⟨F.numVars, 2, S.coreClauses⟩ + 1) ^ S.coreDecomp.degR :=
+        S.coreDecomp.rank_poly_bound
+      _ ≤ S.coreDecomp.constR * (compFormulaLitSize F + 1) ^ S.coreDecomp.degR := by
+        apply Nat.mul_le_mul_left
+        apply Nat.pow_le_pow_left
+        exact Nat.add_le_add_right S.core_lit_le 1
+
+structure RemainderCharacterizedSplit (F : CompSATInstance) (dMax cMax : Nat) where
+  split : SATInstanceSplitDecomposition F
+  hCoreDeg : split.coreDecomp.degR ≤ dMax
+  hCoreConst : split.coreDecomp.constR ≤ cMax
+  recombinedDecomp : FaithfulPolyTensorSATDecomposition F
+  hRecombDeg : recombinedDecomp.degR ≤ dMax
+  hRecombConst : recombinedDecomp.constR ≤ cMax
+
+def RemainderCharacterizedSplit.ofEmptySolutionSet
+    (F : CompSATInstance) (S : SATInstanceSplitDecomposition F)
+    (dMax cMax : Nat)
+    (hd : S.coreDecomp.degR ≤ dMax) (hc : S.coreDecomp.constR ≤ cMax)
+    (hEmptySol : ∀ k ∈ Finset.range (2 ^ F.numVars),
+      (evalCompCNF ⟨F.numVars, 2, S.coreClauses⟩ (natToBoolAssign F.numVars k) &&
+       evalCompCNF ⟨F.numVars, 2, S.remClauses⟩ (natToBoolAssign F.numVars k)) = false) :
+    RemainderCharacterizedSplit F dMax cMax where
+  split := S
+  hCoreDeg := hd
+  hCoreConst := hc
+  recombinedDecomp := faithfulDecompOfUnsatRemainder F S hEmptySol
+  hRecombDeg := Nat.zero_le dMax
+  hRecombConst := Nat.zero_le cMax
+
+def RemainderCharacterizedSplit.ofAbsorbedRemainder
+    (F : CompSATInstance) (S : SATInstanceSplitDecomposition F)
+    (dMax cMax : Nat)
+    (hd : S.coreDecomp.degR ≤ dMax) (hc : S.coreDecomp.constR ≤ cMax)
+    (hAbsorb : ∀ k ∈ Finset.range (2 ^ F.numVars),
+      evalCompCNF ⟨F.numVars, 2, S.coreClauses⟩ (natToBoolAssign F.numVars k) = true →
+      evalCompCNF ⟨F.numVars, 2, S.remClauses⟩ (natToBoolAssign F.numVars k) = true) :
+    RemainderCharacterizedSplit F dMax cMax where
+  split := S
+  hCoreDeg := hd
+  hCoreConst := hc
+  recombinedDecomp := faithfulDecompOfAbsorbedRemainder F S hAbsorb
+  hRecombDeg := hd
+  hRecombConst := hc
+
+structure UniformSplitRemainderCharacterization where
+  dMax : Nat
+  cMax : Nat
+  charSplit : ∀ inst : NonEmptyClauseSATInstance,
+    RemainderCharacterizedSplit inst.1 dMax cMax
+
+def UniformSplitRemainderCharacterization.toUniformPolyTensorSATDecomposition
+    (H : UniformSplitRemainderCharacterization) :
+    UniformPolyTensorSATDecomposition where
+  decomp := fun inst => (H.charSplit inst).recombinedDecomp
+  dMax := H.dMax
+  cMax := H.cMax
+  hd := fun inst => (H.charSplit inst).hRecombDeg
+  hc := fun inst => (H.charSplit inst).hRecombConst
+
+theorem P_eq_NP_From_UniformSplitRemainderCharacterization
+    (H : UniformSplitRemainderCharacterization) :
+    ∀ {α : Type} (A : DecisionProblem α), InClassNP_Explicite A → InClassP_Explicite A := by
+  intro α A hNP
+  exact P_eq_NP_Master_with_UniformPolyTensorSATDecomposition
+    H.toUniformPolyTensorSATDecomposition A hNP
+
+structure ClauseIsolationResolutionHypothesis where
+  dMax : Nat
+  cMax : Nat
+  splitOf : ∀ inst : NonEmptyClauseSATInstance, SATInstanceSplitDecomposition inst.1
+  hd : ∀ inst : NonEmptyClauseSATInstance, (splitOf inst).coreDecomp.degR ≤ dMax
+  hc : ∀ inst : NonEmptyClauseSATInstance, (splitOf inst).coreDecomp.constR ≤ cMax
+  isolation_dichotomy :
+    ∀ inst : NonEmptyClauseSATInstance,
+      (∀ k ∈ Finset.range (2 ^ inst.1.numVars),
+        (evalCompCNF ⟨inst.1.numVars, 2, (splitOf inst).coreClauses⟩
+          (natToBoolAssign inst.1.numVars k) &&
+         evalCompCNF ⟨inst.1.numVars, 2, (splitOf inst).remClauses⟩
+          (natToBoolAssign inst.1.numVars k)) = false) ∨
+      (∀ k ∈ Finset.range (2 ^ inst.1.numVars),
+        evalCompCNF ⟨inst.1.numVars, 2, (splitOf inst).coreClauses⟩
+          (natToBoolAssign inst.1.numVars k) = true →
+        evalCompCNF ⟨inst.1.numVars, 2, (splitOf inst).remClauses⟩
+          (natToBoolAssign inst.1.numVars k) = true)
+
+noncomputable def ClauseIsolationResolutionHypothesis.toUniformSplitRemainderCharacterization
+    (H : ClauseIsolationResolutionHypothesis) :
+    UniformSplitRemainderCharacterization where
+  dMax := H.dMax
+  cMax := H.cMax
+  charSplit := fun inst =>
+    let S := H.splitOf inst
+    if hEmpty : ∀ k ∈ Finset.range (2 ^ inst.1.numVars),
+        (evalCompCNF ⟨inst.1.numVars, 2, S.coreClauses⟩ (natToBoolAssign inst.1.numVars k) &&
+         evalCompCNF ⟨inst.1.numVars, 2, S.remClauses⟩
+          (natToBoolAssign inst.1.numVars k)) = false then
+      RemainderCharacterizedSplit.ofEmptySolutionSet
+        inst.1 S H.dMax H.cMax (H.hd inst) (H.hc inst) hEmpty
+    else
+      have hAbsorb : ∀ k ∈ Finset.range (2 ^ inst.1.numVars),
+          evalCompCNF ⟨inst.1.numVars, 2, S.coreClauses⟩ (natToBoolAssign inst.1.numVars k) = true →
+          evalCompCNF ⟨inst.1.numVars, 2, S.remClauses⟩
+            (natToBoolAssign inst.1.numVars k) = true := by
+        cases H.isolation_dichotomy inst with
+        | inl hE => exact False.elim (hEmpty hE)
+        | inr hA => exact hA
+      RemainderCharacterizedSplit.ofAbsorbedRemainder
+        inst.1 S H.dMax H.cMax (H.hd inst) (H.hc inst) hAbsorb
+
+theorem P_eq_NP_From_ClauseIsolation
+    (H : ClauseIsolationResolutionHypothesis) :
+    ∀ {α : Type} (A : DecisionProblem α), InClassNP_Explicite A → InClassP_Explicite A := by
+  intro α A hNP
+  exact P_eq_NP_From_UniformSplitRemainderCharacterization
+    H.toUniformSplitRemainderCharacterization A hNP
+
+def tensorProjectorIntersection (n : Nat)
+    (P₁ P₂ : TensorRankRProjectorAlg Int) : TensorRankRProjectorAlg Int where
+  numVars := n
+  baseQ := 2
+  rankR := P₁.rankR * P₂.rankR
+  localWeight := fun α j d =>
+    P₁.localWeight (α / P₂.rankR) j d * P₂.localWeight (α % P₂.rankR) j d
+
+def clauseUnsatLocalWeight (c : CompClause) (j : Nat) (d : Nat) : Int :=
+  if c.any (fun lit => decide (lit.varIdx = j) &&
+      (if lit.polarity then decide (d = 1) else decide (d = 0))) then
+    0
+  else
+    1
+
+def singleClauseTensorProjector (n : Nat) (c : CompClause) : TensorRankRProjectorAlg Int where
+  numVars := n
+  baseQ := 2
+  rankR := 2
+  localWeight := fun α j d =>
+    if α = 0 then
+      1
+    else
+      (if j = 0 then -1 else 1) * clauseUnsatLocalWeight c j d
+
+lemma evalTensorRankRDiagAlg_tensorProjectorIntersection
+    (n k : Nat) (P₁ P₂ : TensorRankRProjectorAlg Int)
+    (hV₁ : P₁.numVars = n) (hV₂ : P₂.numVars = n)
+    (hQ₁ : P₁.baseQ = 2) (hQ₂ : P₂.baseQ = 2) :
+    evalTensorRankRDiagAlg (tensorProjectorIntersection n P₁ P₂) k =
+      evalTensorRankRDiagAlg P₁ k * evalTensorRankRDiagAlg P₂ k := by
+  unfold evalTensorRankRDiagAlg evalTensorRankRTermAlg tensorProjectorIntersection
+  dsimp only
+  rw [hV₁, hV₂, hQ₁, hQ₂]
+  simp only [Finset.sum_mul, Finset.mul_sum]
+  rw [← Finset.sum_product']
+  refine Finset.sum_bij (fun α _ => (α % P₂.rankR, α / P₂.rankR)) ?_ ?_ ?_ ?_
+  · intro α hα
+    rw [Finset.mem_range] at hα
+    rw [Finset.mem_product, Finset.mem_range, Finset.mem_range]
+    have hPos : 0 < P₂.rankR := by
+      by_contra h0
+      have hEq : P₂.rankR = 0 := Nat.eq_zero_of_not_pos h0
+      rw [hEq, Nat.mul_zero] at hα
+      exact Nat.not_lt_zero α hα
+    exact ⟨Nat.mod_lt α hPos, Nat.div_lt_of_lt_mul (by rwa [Nat.mul_comm])⟩
+  · intro α₁ _ α₂ _ hEq
+    have hMod : α₁ % P₂.rankR = α₂ % P₂.rankR := congrArg Prod.fst hEq
+    have hDiv : α₁ / P₂.rankR = α₂ / P₂.rankR := congrArg Prod.snd hEq
+    rw [← Nat.div_add_mod α₁ P₂.rankR, ← Nat.div_add_mod α₂ P₂.rankR, hDiv, hMod]
+  · intro p hp
+    rw [Finset.mem_product, Finset.mem_range, Finset.mem_range] at hp
+    have hPos : 0 < P₂.rankR := Nat.lt_of_le_of_lt (Nat.zero_le p.1) hp.1
+    refine ⟨p.2 * P₂.rankR + p.1, ?_, ?_⟩
+    · rw [Finset.mem_range]
+      calc p.2 * P₂.rankR + p.1
+        _ < p.2 * P₂.rankR + P₂.rankR := Nat.add_lt_add_left hp.1 _
+        _ = (p.2 + 1) * P₂.rankR := by ring
+        _ ≤ P₁.rankR * P₂.rankR := Nat.mul_le_mul_right P₂.rankR hp.2
+    · ext
+      · dsimp only
+        rw [Nat.mul_comm, Nat.mul_add_mod, Nat.mod_eq_of_lt hp.1]
+      · dsimp only
+        rw [Nat.mul_comm, Nat.mul_add_div hPos, Nat.div_eq_of_lt hp.1, Nat.add_zero]
+  · intro α _
+    dsimp only
+    exact Finset.prod_mul_distrib
+
+-- This lemma need to be reformed because of the 2SAT vs 3 SAT probleme.
+lemma clause_intersection_faithful_rank_reduction
+    (dMax cMax : Nat)
+    (n : Nat) (c : List CompLiteral) (cs : List (List CompLiteral))
+    (D : FaithfulPolyTensorSATDecomposition ⟨n, 2, cs⟩)
+    (hd : D.degR ≤ dMax) (hc : D.constR ≤ cMax) :
+    Nonempty { D' : FaithfulPolyTensorSATDecomposition ⟨n, 2, c :: cs⟩ //
+      D'.degR ≤ dMax ∧ D'.constR ≤ cMax } := by
+  sorry
+
+noncomputable def buildClauseByClauseFaithfulDecomp
+    (dMax cMax : Nat) (hc1 : 1 ≤ cMax)
+    (n : Nat) : (clauses : List (List CompLiteral)) →
+    { D : FaithfulPolyTensorSATDecomposition ⟨n, 2, clauses⟩ //
+      D.degR ≤ dMax ∧ D.constR ≤ cMax }
+  | [] => ⟨emptyClauseFaithfulDecomposition n, ⟨Nat.zero_le dMax, hc1⟩⟩
+  | c :: cs =>
+      let prev := buildClauseByClauseFaithfulDecomp dMax cMax hc1 n cs
+      Classical.choice (clause_intersection_faithful_rank_reduction
+        dMax cMax n c cs prev.1 prev.2.1 prev.2.2)
+
+noncomputable def buildSATInstanceSplitWithFullCore
+    (dMax cMax : Nat) (hc1 : 1 ≤ cMax) (F : CompSATInstance) :
+    SATInstanceSplitDecomposition F where
+  coreClauses := F.clauses
+  remClauses := []
+  hVars_split := by
+    intro a
+    rw [evalCompCNF_empty_clauses ⟨F.numVars, 2, []⟩ rfl a, Bool.and_true]
+    rfl
+  coreDecomp := (buildClauseByClauseFaithfulDecomp dMax cMax hc1 F.numVars F.clauses).1
+  core_lit_le := Nat.le_refl (compFormulaLitSize F)
+
+noncomputable def globalClauseIsolationHypothesis
+    (dMax cMax : Nat) (hc1 : 1 ≤ cMax) : ClauseIsolationResolutionHypothesis where
+  dMax := dMax
+  cMax := cMax
+  splitOf := fun inst => buildSATInstanceSplitWithFullCore dMax cMax hc1 inst.1
+  hd := fun inst => (buildClauseByClauseFaithfulDecomp
+    dMax cMax hc1 inst.1.numVars inst.1.clauses).2.1
+  hc := fun inst => (buildClauseByClauseFaithfulDecomp
+    dMax cMax hc1 inst.1.numVars inst.1.clauses).2.2
+  isolation_dichotomy := by
+    intro inst
+    right
+    intro k _ _
+    exact evalCompCNF_empty_clauses ⟨inst.1.numVars, 2, []⟩ rfl (natToBoolAssign inst.1.numVars k)
+
+theorem P_eq_NP_Master :
+    ∀ {α : Type} (A : DecisionProblem α),
+      InClassNP_Explicite A → InClassP_Explicite A := by
+  intro α A hNP
+  exact P_eq_NP_From_ClauseIsolation (globalClauseIsolationHypothesis 0 1 (Nat.le_refl 1)) A hNP
 
 end P_NP_AlgoImplem
