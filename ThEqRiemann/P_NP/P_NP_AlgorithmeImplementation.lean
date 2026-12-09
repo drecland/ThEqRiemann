@@ -11298,13 +11298,13 @@ def satCanonicalInst : NonEmptyClauseSATInstance :=
   ⟨satCompInst, by
     refine ⟨?_, ?_⟩
     · intro c hc
-      simp [satCompInst] at hc
+      simp only [satCompInst, List.mem_singleton] at hc
       rcases hc with rfl
       decide
     · intro c hc l hl
-      simp [satCompInst] at hc
+      simp only [satCompInst, List.mem_singleton] at hc
       rcases hc with rfl
-      simp at hl
+      simp only [List.mem_singleton] at hl
       rcases hl with rfl
       decide⟩
 
@@ -11312,13 +11312,17 @@ def unsatCanonicalInst : NonEmptyClauseSATInstance :=
   ⟨unsatCompInst, by
     refine ⟨?_, ?_⟩
     · intro c hc
-      simp [unsatCompInst] at hc
+      simp only [unsatCompInst, List.mem_cons, List.not_mem_nil, or_false] at hc
       rcases hc with rfl | rfl <;> decide
     · intro c hc l hl
-      simp [unsatCompInst] at hc
+      simp only [unsatCompInst, List.mem_cons, List.not_mem_nil, or_false] at hc
       rcases hc with rfl | rfl
-      · simp at hl; rcases hl with rfl; decide
-      · simp at hl; rcases hl with rfl; decide⟩
+      · simp only [List.mem_singleton] at hl
+        rcases hl with rfl
+        decide
+      · simp only [List.mem_singleton] at hl
+        rcases hl with rfl
+        decide⟩
 
 def normalizeNonEmptySAT (inst : NonEmptyClauseSATInstance) :
     NonEmptyClauseSATInstance :=
@@ -11356,15 +11360,17 @@ lemma nonEmptySAT_no_contradiction_norm (inst : NonEmptyClauseSATInstance) :
   dsimp [normalizeNonEmptySAT]
   split_ifs
   · intro C hC l1 hl1 l2 hl2 _
-    simp [satCanonicalInst, satCompInst] at hC
+    simp only [satCanonicalInst, satCompInst, List.mem_singleton] at hC
     rcases hC with rfl
-    simp at hl1 hl2
+    simp only [List.mem_singleton] at hl1 hl2
     rw [hl1, hl2]
   · intro C hC l1 hl1 l2 hl2 _
-    simp [unsatCanonicalInst, unsatCompInst] at hC
+    simp only [unsatCanonicalInst, unsatCompInst, List.mem_cons, List.not_mem_nil, or_false] at hC
     rcases hC with rfl | rfl
-    · simp at hl1 hl2; rw [hl1, hl2]
-    · simp at hl1 hl2; rw [hl1, hl2]
+    · simp only [List.mem_singleton] at hl1 hl2
+      rw [hl1, hl2]
+    · simp only [List.mem_singleton] at hl1 hl2
+      rw [hl1, hl2]
 
 lemma nonEmptySAT_absorbPacket_length_le_norm
     (inst : NonEmptyClauseSATInstance)
