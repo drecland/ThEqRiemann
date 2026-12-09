@@ -11472,7 +11472,7 @@ theorem cook_levin_Explicite_bis {α : Type} (A : DecisionProblem α)
       _ ≤ (max V.C 7) * (A.size x + 1) ^ (max V.deg 1) :=
           Nat.mul_le_mul h_C_le h_deg_le
 
-noncomputable def charSplit_of_twoSATPropagatedSplit
+def charSplit_of_twoSATPropagatedSplit
     (inst : CompSATInstance) (dMax cMax : Nat)
     (s : TwoSATPropagatedSplit inst dMax cMax) :
     RemainderCharacterizedSplit inst dMax cMax :=
@@ -11492,7 +11492,6 @@ noncomputable def charSplit_of_twoSATPropagatedSplit
       | inr hA => exact hA
     RemainderCharacterizedSplit.ofAbsorbedRemainder
       inst s.split dMax cMax s.hd s.hc hAbsorb
-
 
 theorem satDecisionProblemClean_bis_in_P_of_tensorDP
     (D : ∀ inst : NonEmptyClauseSATInstance_bis,
