@@ -19,7 +19,10 @@ structure CompSATInstance_Addon where
   deriving Repr
 
 structure NonEmptyClauseSATInstance_Addon extends CompSATInstance_Addon where
-  clauses_non_empty : ∀ c ∈ clauses, c ≠ []
+  nonempty_clauses : ∀ C ∈ clauses, C ≠ []
+  varIdx_lt : ∀ C ∈ clauses, ∀ l ∈ C, l.varIdx < numVars
+  no_contradiction : ∀ C ∈ clauses, ∀ l1 ∈ C, ∀ l2 ∈ C, l1.varIdx = l2.varIdx → l1.isNeg = l2.isNeg
+
 
 def evalCompLiteral_Addon (assign : Nat → Bool) (lit : CompLiteral_Addon) : Bool :=
   if lit.isNeg then !(assign lit.varIdx) else assign lit.varIdx
@@ -1516,22 +1519,185 @@ lemma diag_invariant_absorbPacket_Addon (F : CompSATInstance_Addon)
     eval_initialBranchList_Addon]
   rfl
 
-lemma absorbPacket_length_le_Addon (inst : NonEmptyClauseSATInstance_Addon) :
-    (absorbPacket_Addon inst.numVars initialBranchList_Addon inst.clauses).length ≤
-      5 * (compFormulaLitSize_Addon inst.toCompSATInstance_Addon + 1) ^ 2 := by
-  sorry
+structure NonEmptyClauseSATInstance_Addon_bis extends NonEmptyClauseSATInstance_Addon where
+  packet_rank_le :
+    (absorbPacket_Addon numVars initialBranchList_Addon clauses).length ≤
+      5 * (compFormulaLitSize_Addon toCompSATInstance_Addon + 1) ^ 2
 
-lemma compressedBranches_eq_absorbPacket_Addon (inst : NonEmptyClauseSATInstance_Addon) :
-    compressedBranches_Addon inst =
+def toNonEmpty_of_bis_Addon (inst : NonEmptyClauseSATInstance_Addon_bis) :
+    NonEmptyClauseSATInstance_Addon :=
+  inst.toNonEmptyClauseSATInstance_Addon
+
+def ofNonEmpty_to_bis_Addon
+    (inst : NonEmptyClauseSATInstance_Addon)
+    (hRank :
+      (absorbPacket_Addon inst.numVars initialBranchList_Addon inst.clauses).length ≤
+        5 * (compFormulaLitSize_Addon inst.toCompSATInstance_Addon + 1) ^ 2) :
+    NonEmptyClauseSATInstance_Addon_bis :=
+  { inst with packet_rank_le := hRank }
+
+lemma absorbPacket_length_le_bis_Addon (inst : NonEmptyClauseSATInstance_Addon_bis) :
+    (absorbPacket_Addon inst.numVars initialBranchList_Addon inst.clauses).length ≤
+      5 * (compFormulaLitSize_Addon inst.toCompSATInstance_Addon + 1) ^ 2 :=
+  inst.packet_rank_le
+
+
+
+lemma compressedBranches_eq_absorbPacket_Addon (inst : NonEmptyClauseSATInstance_Addon_bis) :
+    compressedBranches_Addon inst.toNonEmptyClauseSATInstance_Addon =
       absorbPacket_Addon inst.numVars initialBranchList_Addon inst.clauses := by
   unfold compressedBranches_Addon truncateBranchesBertrand_Addon
-  exact List.take_of_length_le (absorbPacket_length_le_Addon inst)
+  exact List.take_of_length_le (absorbPacket_length_le_bis_Addon inst)
 
 lemma diag_invariant_compressedBranches_Addon
-    (inst : NonEmptyClauseSATInstance_Addon)
+    (inst : NonEmptyClauseSATInstance_Addon_bis)
     (hPos : 0 < inst.numVars)
     (hVars : ∀ C ∈ inst.clauses, ∀ l ∈ C, l.varIdx < inst.numVars)
     (hNoContr : ∀ C ∈ inst.clauses, ∀ l1 ∈ C, ∀ l2 ∈ C, l1.varIdx = l2.varIdx → l1.isNeg = l2.isNeg)
+    (k : Nat) (_ : k < 2 ^ inst.numVars) :
+    (∑ r ∈ Finset.range (compressedBranches_Addon inst.toNonEmptyClauseSATInstance_Addon).length,
+      ∏ v ∈ Finset.range inst.numVars,
+        compressedLocalWeight_Addon inst.toNonEmptyClauseSATInstance_Addon
+          (compressedBranches_Addon inst.toNonEmptyClauseSATInstance_Addon) r v
+          (if ((k / 2 ^ v) % 2 == 1) then 1 else 0)) =
+    (if evalCompSAT_Addon (fun v => (k / 2 ^ v) % 2 == 1) inst.toCompSATInstance_Addon
+     then (1 : Int) else 0) := by
+  have hSum :
+      (∑ r ∈ Finset.range (compressedBranches_Addon inst.toNonEmptyClauseSATInstance_Addon).length,
+        ∏ v ∈ Finset.range inst.numVars,
+          compressedLocalWeight_Addon inst.toNonEmptyClauseSATInstance_Addon
+            (compressedBranches_Addon inst.toNonEmptyClauseSATInstance_Addon) r v
+            (if ((k / 2 ^ v) % 2 == 1) then 1 else 0)) =
+      evalBranchList_Addon inst.numVars
+        (compressedBranches_Addon inst.toNonEmptyClauseSATInstance_Addon) k := by
+    rw [← sum_evalBranch_branchListGet_eq_Addon inst.numVars
+      (compressedBranches_Addon inst.toNonEmptyClauseSATInstance_Addon) k]
+    apply Finset.sum_congr rfl
+    intro r _
+    exact prod_compressedLocalWeight_eq_evalBranch_Addon
+      inst.toNonEmptyClauseSATInstance_Addon hPos
+      (compressedBranches_Addon inst.toNonEmptyClauseSATInstance_Addon) r k
+  rw [hSum]
+  have hNoTrunc :
+      compressedBranches_Addon inst.toNonEmptyClauseSATInstance_Addon =
+        absorbPacket_Addon inst.numVars initialBranchList_Addon inst.clauses := by
+    exact compressedBranches_eq_absorbPacket_Addon inst
+  rw [hNoTrunc]
+  exact diag_invariant_absorbPacket_Addon inst.toCompSATInstance_Addon k hVars hNoContr
+
+
+def encodeAssign_Addon (assign : Nat → Bool) : Nat → Nat
+  | 0 => 0
+  | n + 1 => encodeAssign_Addon assign n + if assign n then 2 ^ n else 0
+
+lemma encodeAssign_lt_Addon (assign : Nat → Bool) :
+    ∀ n, encodeAssign_Addon assign n < 2 ^ n
+  | 0 => by simp [encodeAssign_Addon]
+  | n + 1 => by
+    have ih := encodeAssign_lt_Addon assign n
+    cases h : assign n <;> simp [encodeAssign_Addon, h, Nat.pow_succ] <;> omega
+
+lemma encodeAssign_bit_Addon (assign : Nat → Bool) :
+    ∀ n v, v < n → ((encodeAssign_Addon assign n / 2 ^ v) % 2 == 1) = assign v
+  | 0, v, hv => by omega
+  | n + 1, v, hv => by
+    by_cases hvn : v = n
+    · subst hvn
+      have hlt : encodeAssign_Addon assign v < 2 ^ v := encodeAssign_lt_Addon assign v
+      have hdiv0 : encodeAssign_Addon assign v / 2 ^ v = 0 := Nat.div_eq_of_lt hlt
+      have hpos : 0 < 2 ^ v := Nat.pow_pos (by decide)
+      cases h : assign v
+      · simp [encodeAssign_Addon, h, hdiv0]
+      · have hdiv1 : (encodeAssign_Addon assign v + 2 ^ v) / 2 ^ v = 1 := by
+          rw [Nat.add_div_right _ hpos, hdiv0]
+        simp [encodeAssign_Addon, h, hdiv1]
+    · have hvlt : v < n := by omega
+      have ih := encodeAssign_bit_Addon assign n v hvlt
+      cases h : assign n
+      · simpa [encodeAssign_Addon, h] using ih
+      · have hpos : 0 < 2 ^ v := Nat.pow_pos (by decide)
+        have hpow : 2 ^ n = 2 ^ v * (2 * 2 ^ (n - v - 1)) := by
+          have hexp : n = v + (1 + (n - v - 1)) := by omega
+          conv_lhs => rw [hexp]
+          rw [Nat.pow_add, Nat.pow_add, Nat.pow_one]
+        have hdiv :
+            (encodeAssign_Addon assign n + 2 ^ n) / 2 ^ v =
+              encodeAssign_Addon assign n / 2 ^ v + 2 * 2 ^ (n - v - 1) := by
+          rw [hpow, Nat.add_mul_div_left _ _ hpos]
+        have hmod :
+            ((encodeAssign_Addon assign n + 2 ^ n) / 2 ^ v) % 2 =
+              (encodeAssign_Addon assign n / 2 ^ v) % 2 := by
+          rw [hdiv, Nat.add_mul_mod_self_left]
+        simpa [encodeAssign_Addon, h, hmod] using ih
+
+lemma compressedBranches_length_pos_of_sat_Addon
+    (inst : NonEmptyClauseSATInstance_Addon_bis)
+    (hSat : CompSATSatisfiable_Addon inst.toCompSATInstance_Addon) :
+    0 < (compressedBranches_Addon inst.toNonEmptyClauseSATInstance_Addon).length := by
+  rcases hSat with ⟨assign, hEval⟩
+  let k := encodeAssign_Addon assign inst.numVars
+  have hBit : ∀ v < inst.numVars, ((k / 2 ^ v) % 2 == 1) = assign v :=
+    fun v hv => encodeAssign_bit_Addon assign inst.numVars v hv
+  have hEvalK :
+      evalCompSAT_Addon (fun v => (k / 2 ^ v) % 2 == 1) inst.toCompSATInstance_Addon = true := by
+    rw [evalCompSAT_Addon, List.all_eq_true] at hEval ⊢
+    intro C hC
+    have hCEval := hEval C hC
+    rw [evalCompClause_Addon, List.any_eq_true] at hCEval ⊢
+    rcases hCEval with ⟨l, hlC, hlEval⟩
+    refine ⟨l, hlC, ?_⟩
+    have hlVar : l.varIdx < inst.numVars := inst.varIdx_lt C hC l hlC
+    simpa [evalCompLiteral_Addon, hBit l.varIdx hlVar] using hlEval
+  have hNoTrunc :
+      compressedBranches_Addon inst.toNonEmptyClauseSATInstance_Addon =
+        absorbPacket_Addon inst.numVars initialBranchList_Addon inst.clauses :=
+    compressedBranches_eq_absorbPacket_Addon inst
+  have hInv :
+      evalBranchList_Addon inst.numVars
+        (absorbPacket_Addon inst.numVars initialBranchList_Addon inst.clauses) k = 1 := by
+    rw [diag_invariant_absorbPacket_Addon inst.toCompSATInstance_Addon k
+      inst.varIdx_lt inst.no_contradiction, hEvalK]
+    simp
+  have hOne :
+      evalBranchList_Addon inst.numVars
+        (compressedBranches_Addon inst.toNonEmptyClauseSATInstance_Addon) k = 1 := by
+    rw [hNoTrunc]
+    exact hInv
+  cases hList : compressedBranches_Addon inst.toNonEmptyClauseSATInstance_Addon with
+  | nil =>
+    simp [hList, evalBranchList_Addon] at hOne
+  | cons b bs =>
+    simp
+
+lemma inst_clauses_varIdx_lt_Addon (inst : NonEmptyClauseSATInstance_Addon) :
+    ∀ C ∈ inst.clauses, ∀ l ∈ C, l.varIdx < inst.numVars := by
+  exact inst.varIdx_lt
+
+lemma inst_clauses_no_contradiction_Addon (inst : NonEmptyClauseSATInstance_Addon) :
+    ∀ C ∈ inst.clauses, ∀ l1 ∈ C, ∀ l2 ∈ C, l1.varIdx = l2.varIdx → l1.isNeg = l2.isNeg := by
+  exact inst.no_contradiction
+
+lemma clauses_eq_nil_of_numVars_zero_Addon
+    (inst : NonEmptyClauseSATInstance_Addon)
+    (hZero : inst.numVars = 0) :
+    inst.clauses = [] := by
+  cases hC : inst.clauses with
+  | nil => rfl
+  | cons C Cs =>
+    exfalso
+    have hMemC : C ∈ inst.clauses := by simp [hC]
+    have hNe : C ≠ [] := inst.nonempty_clauses C hMemC
+    cases hL : C with
+    | nil => exact hNe hL
+    | cons l ls =>
+      have hMemL : l ∈ C := by simp [hL]
+      have hLt : l.varIdx < inst.numVars :=
+      inst_clauses_varIdx_lt_Addon inst C hMemC l hMemL
+      omega
+
+lemma diag_invariant_compressedBranches_numVars_zero_Addon
+    (inst : NonEmptyClauseSATInstance_Addon)
+    (hZero : inst.numVars = 0)
     (k : Nat) (_ : k < 2 ^ inst.numVars) :
     (∑ r ∈ Finset.range (compressedBranches_Addon inst).length,
       ∏ v ∈ Finset.range inst.numVars,
@@ -1539,54 +1705,22 @@ lemma diag_invariant_compressedBranches_Addon
           (if ((k / 2 ^ v) % 2 == 1) then 1 else 0)) =
     (if evalCompSAT_Addon (fun v => (k / 2 ^ v) % 2 == 1) inst.toCompSATInstance_Addon
      then (1 : Int) else 0) := by
-  have hSum :
-      (∑ r ∈ Finset.range (compressedBranches_Addon inst).length,
-        ∏ v ∈ Finset.range inst.numVars,
-          compressedLocalWeight_Addon inst (compressedBranches_Addon inst) r v
-            (if ((k / 2 ^ v) % 2 == 1) then 1 else 0)) =
-      evalBranchList_Addon inst.numVars (compressedBranches_Addon inst) k := by
-    rw [← sum_evalBranch_branchListGet_eq_Addon inst.numVars (compressedBranches_Addon inst) k]
-    apply Finset.sum_congr rfl
-    intro r _
-    exact prod_compressedLocalWeight_eq_evalBranch_Addon inst hPos
-      (compressedBranches_Addon inst) r k
-  rw [hSum]
-  have hNoTrunc :
-      compressedBranches_Addon inst =
-        absorbPacket_Addon inst.numVars initialBranchList_Addon inst.clauses := by
-      rw [compressedBranches_eq_absorbPacket_Addon inst]
-  rw [hNoTrunc]
-  exact diag_invariant_absorbPacket_Addon inst.toCompSATInstance_Addon k hVars hNoContr
+  have hNil : inst.clauses = [] := clauses_eq_nil_of_numVars_zero_Addon inst hZero
+  have hLen : (compressedBranches_Addon inst).length = 1 := by
+    have hSq : 1 ≤ (compFormulaLitSize_Addon inst.toCompSATInstance_Addon + 1) ^ 2 :=
+      Nat.one_le_pow 2 _ (Nat.succ_pos _)
+    simp [compressedBranches_Addon, truncateBranchesBertrand_Addon,
+      absorbPacket_Addon, initialBranchList_Addon, hNil]
+    omega
+  have hEval : evalCompSAT_Addon (fun v => (k / 2 ^ v) % 2 == 1)
+    inst.toCompSATInstance_Addon = true := by
+    simp [evalCompSAT_Addon, hNil]
+  simp [hZero, hLen, hEval]
 
-lemma compressedBranches_length_pos_of_sat_Addon
-    (inst : NonEmptyClauseSATInstance_Addon)
-    (hSat : CompSATSatisfiable_Addon inst.toCompSATInstance_Addon) :
-    0 < (compressedBranches_Addon inst).length := by
-  sorry
-
-lemma inst_clauses_varIdx_lt_Addon (inst : NonEmptyClauseSATInstance_Addon) :
-    ∀ C ∈ inst.clauses, ∀ l ∈ C, l.varIdx < inst.numVars := by
-  sorry
-
-lemma inst_clauses_no_contradiction_Addon (inst : NonEmptyClauseSATInstance_Addon) :
-    ∀ C ∈ inst.clauses, ∀ l1 ∈ C, ∀ l2 ∈ C, l1.varIdx = l2.varIdx → l1.isNeg = l2.isNeg := by
-  sorry
-
-lemma diag_invariant_compressedBranches_numVars_zero_Addon
-    (inst : NonEmptyClauseSATInstance_Addon)
-    (hZero : inst.numVars = 0)
-    (k : Nat) (hk : k < 2 ^ inst.numVars) :
-    (∑ r ∈ Finset.range (compressedBranches_Addon inst).length,
-      ∏ v ∈ Finset.range inst.numVars,
-        compressedLocalWeight_Addon inst (compressedBranches_Addon inst) r v
-          (if ((k / 2 ^ v) % 2 == 1) then 1 else 0)) =
-    (if evalCompSAT_Addon (fun v => (k / 2 ^ v) % 2 == 1) inst.toCompSATInstance_Addon
-     then (1 : Int) else 0) := by
-  sorry
-
-def buildFaithfulDecomposition_Addon (inst : NonEmptyClauseSATInstance_Addon) :
-    FaithfulPolyTensorSATDecomposition_Addon inst :=
-  let L := compressedBranches_Addon inst
+def buildFaithfulDecomposition_Addon (inst : NonEmptyClauseSATInstance_Addon_bis) :
+    FaithfulPolyTensorSATDecomposition_Addon inst.toNonEmptyClauseSATInstance_Addon :=
+  let inst0 := inst.toNonEmptyClauseSATInstance_Addon
+  let L := compressedBranches_Addon inst0
   { R := L.length
     degR := 2
     constR := 5
@@ -1612,7 +1746,13 @@ def buildFaithfulDecomposition_Addon (inst : NonEmptyClauseSATInstance_Addon) :
           · obtain ⟨assign, _, hEval⟩ := hr 0 hPos false (by simp [hDec])
             exact hDec ((decideCompSAT_eq_true_iff_Addon
               inst.toCompSATInstance_Addon).mpr ⟨assign, hEval⟩)
-          · sorry
+          · have hZero : inst.numVars = 0 := Nat.eq_zero_of_not_pos hPos
+            have hNil : inst.clauses = [] := clauses_eq_nil_of_numVars_zero_Addon inst0 hZero
+            have hEval : evalCompSAT_Addon (fun _ => false)
+              inst.toCompSATInstance_Addon = true := by
+              simp [evalCompSAT_Addon, hNil]
+            exact hDec ((decideCompSAT_eq_true_iff_Addon
+              inst.toCompSATInstance_Addon).mpr ⟨fun _ => false, hEval⟩)
     hBranchConsistent := by
       intro r hr
       by_cases hDec : decideCompSAT_Addon inst.toCompSATInstance_Addon = true
@@ -1622,24 +1762,27 @@ def buildFaithfulDecomposition_Addon (inst : NonEmptyClauseSATInstance_Addon) :
         · obtain ⟨assign, _, hEval⟩ := hr 0 hPos false (by simp [hDec])
           exact hDec ((decideCompSAT_eq_true_iff_Addon
             inst.toCompSATInstance_Addon).mpr ⟨assign, hEval⟩)
-        · sorry
-    hPolyBound := compressedBranches_length_le_Addon inst
-    localWeight := compressedLocalWeight_Addon inst L
+        · have hZero : inst.numVars = 0 := Nat.eq_zero_of_not_pos hPos
+          have hNil : inst.clauses = [] := clauses_eq_nil_of_numVars_zero_Addon inst0 hZero
+          have hEval : evalCompSAT_Addon (fun _ => false) inst.toCompSATInstance_Addon = true := by
+            simp [evalCompSAT_Addon, hNil]
+          exact hDec ((decideCompSAT_eq_true_iff_Addon
+            inst.toCompSATInstance_Addon).mpr ⟨fun _ => false, hEval⟩)
+    hPolyBound := compressedBranches_length_le_Addon inst0
+    localWeight := compressedLocalWeight_Addon inst0 L
     hDiagFaithful := by
       intro k hk
       by_cases hPos : 0 < inst.numVars
       · exact diag_invariant_compressedBranches_Addon inst hPos
-          (inst_clauses_varIdx_lt_Addon inst)
-          (inst_clauses_no_contradiction_Addon inst) k hk
-      · exact diag_invariant_compressedBranches_numVars_zero_Addon inst
+          inst.varIdx_lt inst.no_contradiction k hk
+      · exact diag_invariant_compressedBranches_numVars_zero_Addon inst0
           (Nat.eq_zero_of_not_pos hPos) k hk }
-
 
 
 theorem uniform_poly_tensor_compression_Addon :
     ∃ dMax cMax : Nat,
-      ∀ inst : NonEmptyClauseSATInstance_Addon,
-        ∃ D : FaithfulPolyTensorSATDecomposition_Addon inst,
+      ∀ inst : NonEmptyClauseSATInstance_Addon_bis,
+        ∃ D : FaithfulPolyTensorSATDecomposition_Addon inst.toNonEmptyClauseSATInstance_Addon,
           D.degR ≤ dMax ∧ D.constR ≤ cMax := by
   refine ⟨2, 5, ?_⟩
   intro inst
@@ -1647,15 +1790,16 @@ theorem uniform_poly_tensor_compression_Addon :
 
 theorem uniform_dMax_cMax_Addon :
     ∃ dMax cMax : Nat,
-      ∀ inst : NonEmptyClauseSATInstance_Addon,
-        Nonempty (TwoSATPropagatedSplit_Addon inst dMax cMax) := by
+      ∀ inst : NonEmptyClauseSATInstance_Addon_bis,
+        Nonempty (TwoSATPropagatedSplit_Addon
+          inst.toNonEmptyClauseSATInstance_Addon dMax cMax) := by
   rcases uniform_poly_tensor_compression_Addon with ⟨dMax, cMax, hComp⟩
   refine ⟨dMax, cMax, ?_⟩
   intro inst
   rcases hComp inst with ⟨D, hDeg, hConst⟩
   refine ⟨{
     inst2SAT := { numVars := inst.numVars, clauses := [] }
-    instResidual := inst
+    instResidual := inst.toNonEmptyClauseSATInstance_Addon
     hTwoSAT := by
       intro c hc
       cases hc

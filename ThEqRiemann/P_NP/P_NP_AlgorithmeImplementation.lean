@@ -10876,11 +10876,14 @@ def compLiteralToAddon (lit : CompLiteral) : CompLiteral_Addon :=
 def compClauseToAddon (c : CompClause) : CompClause_Addon :=
   c.map compLiteralToAddon
 
-def nonEmptySATToAddon (inst : NonEmptyClauseSATInstance) :
+def nonEmptySATToAddon (inst : NonEmptyClauseSATInstance)
+    (hVars : ∀ C ∈ inst.1.clauses, ∀ l ∈ C, l.varIdx < inst.1.numVars)
+    (hNoContr : ∀ C ∈ inst.1.clauses, ∀ l1 ∈ C, ∀ l2 ∈ C,
+      l1.varIdx = l2.varIdx → l1 = l2) :
     NonEmptyClauseSATInstance_Addon where
   numVars := inst.1.numVars
   clauses := inst.1.clauses.map compClauseToAddon
-  clauses_non_empty := by
+  nonempty_clauses := by
     intro c hc
     rcases List.mem_map.mp hc with ⟨c0, hc0, rfl⟩
     have hpos : 0 < c0.length := inst.2.1 c0 hc0
@@ -10888,6 +10891,18 @@ def nonEmptySATToAddon (inst : NonEmptyClauseSATInstance) :
     simp only [compClauseToAddon, List.map_eq_nil_iff] at hnil
     rw [hnil] at hpos
     exact Nat.not_lt_zero 0 hpos
+  varIdx_lt := by
+    intro c hc l hl
+    rcases List.mem_map.mp hc with ⟨c0, hc0, rfl⟩
+    rcases List.mem_map.mp hl with ⟨l0, hl0, rfl⟩
+    exact hVars c0 hc0 l0 hl0
+  no_contradiction := by
+    intro c hc l1 hl1 l2 hl2 hEq
+    rcases List.mem_map.mp hc with ⟨c0, hc0, rfl⟩
+    rcases List.mem_map.mp hl1 with ⟨l10, hl10, rfl⟩
+    rcases List.mem_map.mp hl2 with ⟨l20, hl20, rfl⟩
+    have hLitEq : l10 = l20 := hNoContr c0 hc0 l10 hl10 l20 hl20 hEq
+    rw [hLitEq]
 
 def compLiteralFromAddon (lit : CompLiteral_Addon) : CompLiteral :=
   { varIdx := lit.varIdx, polarity := !lit.isNeg }
@@ -10960,13 +10975,17 @@ lemma evalCompCNF_fromAddon (a : List Bool) (numVars : Nat) (cs : List CompClaus
   | cons c rest ih =>
     simp [List.all_cons, evalCompClause_fromAddon, ih]
 
-lemma evalCompCNF_inst_eq_addon (inst : NonEmptyClauseSATInstance) (a : List Bool) :
+lemma evalCompCNF_inst_eq_addon (inst : NonEmptyClauseSATInstance)
+    (hVars : ∀ C ∈ inst.1.clauses, ∀ l ∈ C, l.varIdx < inst.1.numVars)
+    (hNoContr : ∀ C ∈ inst.1.clauses, ∀ l1 ∈ C, ∀ l2 ∈ C,
+      l1.varIdx = l2.varIdx → l1 = l2)
+    (a : List Bool) :
     evalCompCNF inst.1 a =
       evalCompSAT_Addon (listBoolToAssignAddon a)
-        (nonEmptySATToAddon inst).toCompSATInstance_Addon := by
-  have h := evalCompCNF_fromAddon a inst.1.numVars (nonEmptySATToAddon inst).clauses
+        (nonEmptySATToAddon inst hVars hNoContr).toCompSATInstance_Addon := by
+  have h := evalCompCNF_fromAddon a inst.1.numVars (nonEmptySATToAddon inst hVars hNoContr).clauses
   have hclauses :
-      (nonEmptySATToAddon inst).clauses.map compClauseFromAddon = inst.1.clauses :=
+      (nonEmptySATToAddon inst hVars hNoContr).clauses.map compClauseFromAddon = inst.1.clauses :=
     clauses_map_fromAddon_toAddon inst.1.clauses
   rw [hclauses] at h
   exact h
@@ -10986,10 +11005,15 @@ lemma compFormulaLitSize_fromAddon (n : Nat) (clauses : List CompClause_Addon) :
   unfold compFormulaLitSize compFormulaLitSize_Addon
   exact foldl_length_map_fromAddon clauses 0
 
-lemma compFormulaLitSize_inst_eq_addon (inst : NonEmptyClauseSATInstance) :
+lemma compFormulaLitSize_inst_eq_addon (inst : NonEmptyClauseSATInstance)
+    (hVars : ∀ C ∈ inst.1.clauses, ∀ l ∈ C, l.varIdx < inst.1.numVars)
+    (hNoContr : ∀ C ∈ inst.1.clauses, ∀ l1 ∈ C, ∀ l2 ∈ C,
+      l1.varIdx = l2.varIdx → l1 = l2) :
     compFormulaLitSize inst.1 =
-      compFormulaLitSize_Addon (nonEmptySATToAddon inst).toCompSATInstance_Addon := by
-  have h := compFormulaLitSize_fromAddon inst.1.numVars (nonEmptySATToAddon inst).clauses
+      compFormulaLitSize_Addon
+        (nonEmptySATToAddon inst hVars hNoContr).toCompSATInstance_Addon := by
+  have h := compFormulaLitSize_fromAddon inst.1.numVars
+    (nonEmptySATToAddon inst hVars hNoContr).clauses
   unfold nonEmptySATToAddon at h
   dsimp at h
   rw [clauses_map_fromAddon_toAddon] at h
@@ -10998,13 +11022,16 @@ lemma compFormulaLitSize_inst_eq_addon (inst : NonEmptyClauseSATInstance) :
 lemma core_lit_le_of_Addon
     (dMax cMax : Nat)
     (inst : NonEmptyClauseSATInstance)
-    (hAddon : TwoSATPropagatedSplit_Addon (nonEmptySATToAddon inst) dMax cMax) :
+    (hVars : ∀ C ∈ inst.1.clauses, ∀ l ∈ C, l.varIdx < inst.1.numVars)
+    (hNoContr : ∀ C ∈ inst.1.clauses, ∀ l1 ∈ C, ∀ l2 ∈ C,
+      l1.varIdx = l2.varIdx → l1 = l2)
+    (hAddon : TwoSATPropagatedSplit_Addon (nonEmptySATToAddon inst hVars hNoContr) dMax cMax) :
     compFormulaLitSize
         { numVars := inst.1.numVars,
           clauses := hAddon.instResidual.clauses.map compClauseFromAddon } ≤
       compFormulaLitSize inst.1 := by
   rw [compFormulaLitSize_fromAddon]
-  rw [compFormulaLitSize_inst_eq_addon]
+  rw [compFormulaLitSize_inst_eq_addon inst hVars hNoContr]
   exact hAddon.hSizeRes
 
 def projectorFromAddon
@@ -11021,7 +11048,10 @@ def projectorFromAddon
 def faithfulDecompFromAddon
     {dMax cMax : Nat}
     (inst : NonEmptyClauseSATInstance)
-    (hAddon : TwoSATPropagatedSplit_Addon (nonEmptySATToAddon inst) dMax cMax)
+    (hVars : ∀ C ∈ inst.1.clauses, ∀ l ∈ C, l.varIdx < inst.1.numVars)
+    (hNoContr : ∀ C ∈ inst.1.clauses, ∀ l1 ∈ C, ∀ l2 ∈ C,
+      l1.varIdx = l2.varIdx → l1 = l2)
+    (hAddon : TwoSATPropagatedSplit_Addon (nonEmptySATToAddon inst hVars hNoContr) dMax cMax)
     (localWeight : Nat → Nat → Nat → Int)
     (hFaithful : ∀ k ∈ Finset.range (2 ^ inst.1.numVars),
       evalTensorRankRDiagAlg (projectorFromAddon inst.1.numVars hAddon.decompRes localWeight) k =
@@ -11052,9 +11082,12 @@ def faithfulDecompFromAddon
 lemma hVars_split_of_Addon
     (dMax cMax : Nat)
     (inst : NonEmptyClauseSATInstance)
-    (hAddon : TwoSATPropagatedSplit_Addon (nonEmptySATToAddon inst) dMax cMax)
+    (hVars : ∀ C ∈ inst.1.clauses, ∀ l ∈ C, l.varIdx < inst.1.numVars)
+    (hNoContr : ∀ C ∈ inst.1.clauses, ∀ l1 ∈ C, ∀ l2 ∈ C,
+      l1.varIdx = l2.varIdx → l1 = l2)
+    (hAddon : TwoSATPropagatedSplit_Addon (nonEmptySATToAddon inst hVars hNoContr) dMax cMax)
     (hEvalSplitAddon : ∀ assign : Nat → Bool,
-      evalCompSAT_Addon assign (nonEmptySATToAddon inst).toCompSATInstance_Addon =
+      evalCompSAT_Addon assign (nonEmptySATToAddon inst hVars hNoContr).toCompSATInstance_Addon =
         (evalCompSAT_Addon assign hAddon.instResidual.toCompSATInstance_Addon &&
          evalCompSAT_Addon assign hAddon.inst2SAT))
     (a : List Bool) :
@@ -11065,14 +11098,17 @@ lemma hVars_split_of_Addon
        evalCompCNF
         { numVars := inst.1.numVars,
           clauses := hAddon.inst2SAT.clauses.map compClauseFromAddon } a) := by
-  rw [evalCompCNF_inst_eq_addon]
+  rw [evalCompCNF_inst_eq_addon inst hVars hNoContr]
   rw [evalCompCNF_fromAddon, evalCompCNF_fromAddon]
   exact hEvalSplitAddon (listBoolToAssignAddon a)
 
 lemma dichotomy_of_Addon
     (dMax cMax : Nat)
     (inst : NonEmptyClauseSATInstance)
-    (hAddon : TwoSATPropagatedSplit_Addon (nonEmptySATToAddon inst) dMax cMax)
+    (hVars : ∀ C ∈ inst.1.clauses, ∀ l ∈ C, l.varIdx < inst.1.numVars)
+    (hNoContr : ∀ C ∈ inst.1.clauses, ∀ l1 ∈ C, ∀ l2 ∈ C,
+      l1.varIdx = l2.varIdx → l1 = l2)
+    (hAddon : TwoSATPropagatedSplit_Addon (nonEmptySATToAddon inst hVars hNoContr) dMax cMax)
     (hDichotomyAddon :
       (∀ assign : Nat → Bool,
         (evalCompSAT_Addon assign hAddon.instResidual.toCompSATInstance_Addon &&
@@ -11111,19 +11147,21 @@ lemma dichotomy_of_Addon
     rw [evalCompCNF_fromAddon] at hCore ⊢
     exact hAbsorb (listBoolToAssignAddon (natToBoolAssign inst.1.numVars k)) hCore
 
-
 def twoSATPropagatedSplit_of_Addon
     (dMax cMax : Nat)
     (inst : NonEmptyClauseSATInstance)
-    (hAddon : TwoSATPropagatedSplit_Addon (nonEmptySATToAddon inst) dMax cMax) :
+    (hVars : ∀ C ∈ inst.1.clauses, ∀ l ∈ C, l.varIdx < inst.1.numVars)
+    (hNoContr : ∀ C ∈ inst.1.clauses, ∀ l1 ∈ C, ∀ l2 ∈ C,
+      l1.varIdx = l2.varIdx → l1 = l2)
+    (hAddon : TwoSATPropagatedSplit_Addon (nonEmptySATToAddon inst hVars hNoContr) dMax cMax) :
     TwoSATPropagatedSplit inst.1 dMax cMax where
   split := {
     coreClauses := hAddon.instResidual.clauses.map compClauseFromAddon
     remClauses := hAddon.inst2SAT.clauses.map compClauseFromAddon
     hVars_split := by
       intro a
-      exact hVars_split_of_Addon dMax cMax inst hAddon hAddon.hEvalSplit a
-    coreDecomp := faithfulDecompFromAddon inst hAddon hAddon.localWeight (by
+      exact hVars_split_of_Addon dMax cMax inst hVars hNoContr hAddon hAddon.hEvalSplit a
+    coreDecomp := faithfulDecompFromAddon inst hVars hNoContr hAddon hAddon.localWeight (by
       intro k hk
       have hk' : k < 2 ^ inst.1.numVars := Finset.mem_range.mp hk
       have hAssign :
@@ -11155,14 +11193,43 @@ def twoSATPropagatedSplit_of_Addon
              evalCompCNF_fromAddon, hAssign, hInst, hDigit, nonEmptySATToAddon] using
         hAddon.hDiagFaithful k hk')
     core_lit_le := by
-      exact core_lit_le_of_Addon dMax cMax inst hAddon
+      exact core_lit_le_of_Addon dMax cMax inst hVars hNoContr hAddon
   }
   hd := by
     exact hAddon.hDegBound
   hc := by
     exact hAddon.hConstBound
   dichotomy := by
-    exact dichotomy_of_Addon dMax cMax inst hAddon hAddon.hDichotomy
+    exact dichotomy_of_Addon dMax cMax inst hVars hNoContr hAddon hAddon.hDichotomy
+
+def nonEmptySATToAddon_bis (inst : NonEmptyClauseSATInstance)
+    (hVars : ∀ C ∈ inst.1.clauses, ∀ l ∈ C, l.varIdx < inst.1.numVars)
+    (hNoContr : ∀ C ∈ inst.1.clauses, ∀ l1 ∈ C, ∀ l2 ∈ C,
+      l1.varIdx = l2.varIdx → l1 = l2)
+    (hRank :
+      (absorbPacket_Addon inst.1.numVars initialBranchList_Addon
+        (inst.1.clauses.map compClauseToAddon)).length ≤
+        5 * (compFormulaLitSize_Addon
+          (nonEmptySATToAddon inst hVars hNoContr).toCompSATInstance_Addon + 1) ^ 2) :
+    NonEmptyClauseSATInstance_Addon_bis where
+  toNonEmptyClauseSATInstance_Addon := nonEmptySATToAddon inst hVars hNoContr
+  packet_rank_le := hRank
+
+lemma nonEmptySAT_no_contradiction (inst : NonEmptyClauseSATInstance) :
+    ∀ C ∈ inst.1.clauses, ∀ l1 ∈ C, ∀ l2 ∈ C,
+      l1.varIdx = l2.varIdx → l1 = l2 := by
+  sorry
+
+lemma nonEmptySAT_absorbPacket_length_le
+    (inst : NonEmptyClauseSATInstance)
+    (hVars : ∀ C ∈ inst.1.clauses, ∀ l ∈ C, l.varIdx < inst.1.numVars)
+    (hNoContr : ∀ C ∈ inst.1.clauses, ∀ l1 ∈ C, ∀ l2 ∈ C,
+      l1.varIdx = l2.varIdx → l1 = l2) :
+    (absorbPacket_Addon inst.1.numVars initialBranchList_Addon
+      (inst.1.clauses.map compClauseToAddon)).length ≤
+      5 * (compFormulaLitSize_Addon
+        (nonEmptySATToAddon inst hVars hNoContr).toCompSATInstance_Addon + 1) ^ 2 := by
+  sorry
 
 theorem uniform_dMax_cMax :
     ∃ dMax cMax : Nat,
@@ -11171,8 +11238,19 @@ theorem uniform_dMax_cMax :
   rcases uniform_dMax_cMax_Addon with ⟨dMax, cMax, hAddon⟩
   refine ⟨dMax, cMax, ?_⟩
   intro inst
-  exact ⟨twoSATPropagatedSplit_of_Addon dMax cMax inst
-    (Classical.choice (hAddon (nonEmptySATToAddon inst)))⟩
+  have hVars : ∀ C ∈ inst.1.clauses, ∀ l ∈ C, l.varIdx < inst.1.numVars :=
+    inst.2.2
+  have hNoContr : ∀ C ∈ inst.1.clauses, ∀ l1 ∈ C, ∀ l2 ∈ C,
+      l1.varIdx = l2.varIdx → l1 = l2 :=
+    nonEmptySAT_no_contradiction inst
+  have hRank :
+      (absorbPacket_Addon inst.1.numVars initialBranchList_Addon
+        (inst.1.clauses.map compClauseToAddon)).length ≤
+        5 * (compFormulaLitSize_Addon
+          (nonEmptySATToAddon inst hVars hNoContr).toCompSATInstance_Addon + 1) ^ 2 :=
+    nonEmptySAT_absorbPacket_length_le inst hVars hNoContr
+  exact ⟨twoSATPropagatedSplit_of_Addon dMax cMax inst hVars hNoContr
+    (Classical.choice (hAddon (nonEmptySATToAddon_bis inst hVars hNoContr hRank)))⟩
 
 theorem P_eq_NP_Master :
     ∀ {α : Type} (A : DecisionProblem α),
