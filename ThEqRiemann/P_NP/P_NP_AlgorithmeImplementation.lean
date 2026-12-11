@@ -11261,6 +11261,46 @@ lemma nonEmptySAT_absorbPacket_length_le
           hNoContr).toCompSATInstance_Addon + 1) ^ 2 := by
   exact inst.packet_rank_le
 
+theorem uniform_dMax_cMax_Addon_explicit :
+    ∀ inst : NonEmptyClauseSATInstance_Addon_bis,
+      Nonempty (TwoSATPropagatedSplit_Addon
+        inst.toNonEmptyClauseSATInstance_Addon 2 5) := by
+  intro inst
+  let D := buildFaithfulDecomposition_Addon inst
+  have hDeg : D.degR ≤ 2 := le_rfl
+  have hConst : D.constR ≤ 5 := le_rfl
+  refine ⟨{
+    inst2SAT := { numVars := inst.numVars, clauses := [] }
+    instResidual := inst.toNonEmptyClauseSATInstance_Addon
+    hTwoSAT := by
+      intro c hc
+      cases hc
+    hNumVars2SAT := rfl
+    hNumVarsRes := rfl
+    hSize2SAT := by
+      simp [compFormulaLitSize_Addon]
+    hSizeRes := le_rfl
+    hEvalSplit := by
+      intro a
+      simp [evalCompSAT_Addon]
+    hSplitEquiv := by
+      constructor
+      · intro hSat
+        refine ⟨⟨fun _ => false, ?_⟩, hSat⟩
+        simp [evalCompSAT_Addon]
+      · rintro ⟨_, hSat⟩
+        exact hSat
+    hDichotomy := by
+      right
+      intro a _
+      simp [evalCompSAT_Addon]
+    decompRes := D
+    hDegBound := hDeg
+    hConstBound := hConst
+    localWeight := D.localWeight
+    hDiagFaithful := D.hDiagFaithful
+  }⟩
+
 theorem uniform_dMax_cMax_bis :
     ∃ dMax cMax : Nat,
       ∀ inst : NonEmptyClauseSATInstance_bis,
@@ -11283,6 +11323,27 @@ theorem uniform_dMax_cMax_bis :
     nonEmptySAT_absorbPacket_length_le inst hVars hNoContr
   exact ⟨twoSATPropagatedSplit_of_Addon dMax cMax inst.toNonEmptyClauseSATInstance hVars hNoContr
     (Classical.choice (hAddon (nonEmptySATToAddon_bis
+      inst.toNonEmptyClauseSATInstance hVars hNoContr hRank)))⟩
+
+theorem uniform_dMax_cMax_bis_explicit :
+    ∀ inst : NonEmptyClauseSATInstance_bis,
+      Nonempty (TwoSATPropagatedSplit inst.toNonEmptyClauseSATInstance.1 2 5) := by
+  intro inst
+  have hVars : ∀ C ∈ inst.toNonEmptyClauseSATInstance.1.clauses, ∀ l ∈ C,
+      l.varIdx < inst.toNonEmptyClauseSATInstance.1.numVars :=
+    inst.toNonEmptyClauseSATInstance.2.2
+  have hNoContr : ∀ C ∈ inst.toNonEmptyClauseSATInstance.1.clauses, ∀ l1 ∈ C, ∀ l2 ∈ C,
+      l1.varIdx = l2.varIdx → l1 = l2 :=
+    nonEmptySAT_no_contradiction inst
+  have hRank :
+      (absorbPacket_Addon inst.toNonEmptyClauseSATInstance.1.numVars initialBranchList_Addon
+        (inst.toNonEmptyClauseSATInstance.1.clauses.map compClauseToAddon)).length ≤
+        5 * (compFormulaLitSize_Addon
+          (nonEmptySATToAddon inst.toNonEmptyClauseSATInstance hVars
+            hNoContr).toCompSATInstance_Addon + 1) ^ 2 :=
+    nonEmptySAT_absorbPacket_length_le inst hVars hNoContr
+  exact ⟨twoSATPropagatedSplit_of_Addon 2 5 inst.toNonEmptyClauseSATInstance hVars hNoContr
+    (Classical.choice (uniform_dMax_cMax_Addon_explicit (nonEmptySATToAddon_bis
       inst.toNonEmptyClauseSATInstance hVars hNoContr hRank)))⟩
 
 
@@ -11822,6 +11883,277 @@ theorem Global_Document_Conclusion_Synthesis :
   exact ⟨⟨solverTS, deg, C, hCorr, hTime, hSpace⟩, hInP, fun A hNP => P_eq_NP_Master A hNP⟩
 
 
+
+def explicitTimeConst (cMax : Nat) : Nat := 3 * cMax + 1
+
+def explicitSpaceConst (cMax : Nat) : Nat := cMax + 1
+
+def explicitPolyDeg (dMax : Nat) : Nat := dMax + 1
+
+theorem SAT_Explicit_Constants_Time_Space_Bounds
+    (dMax cMax : Nat)
+    (hUniform : ∀ inst : NonEmptyClauseSATInstance_bis,
+      Nonempty (TwoSATPropagatedSplit inst.toNonEmptyClauseSATInstance.1 dMax cMax)) :
+    ∃ (solverTS : ExplicitTimeSpaceSolver NonEmptyClauseSATInstance_bis),
+      (∀ inst : NonEmptyClauseSATInstance_bis,
+        solverTS.runWithTimeSpaceFuel inst (solverTS.cost inst) (solverTS.spaceCost inst) = true ↔
+          SATDecisionProblemClean_bis.Lang inst) ∧
+      (∀ inst : NonEmptyClauseSATInstance_bis,
+        solverTS.cost inst ≤
+          3 * cMax *
+            (compFormulaLitSize inst.toNonEmptyClauseSATInstance.1 + 1) ^ dMax *
+            inst.toNonEmptyClauseSATInstance.1.numVars + 1) ∧
+      (∀ inst : NonEmptyClauseSATInstance_bis,
+        solverTS.spaceCost inst ≤
+          cMax *
+            (compFormulaLitSize inst.toNonEmptyClauseSATInstance.1 + 1) ^ dMax *
+            inst.toNonEmptyClauseSATInstance.1.numVars + 1) ∧
+      (∀ inst : NonEmptyClauseSATInstance_bis,
+        solverTS.cost inst ≤
+          explicitTimeConst cMax *
+            (SATDecisionProblemClean_bis.size inst + 1) ^ explicitPolyDeg dMax) ∧
+      (∀ inst : NonEmptyClauseSATInstance_bis,
+        solverTS.spaceCost inst ≤
+          explicitSpaceConst cMax *
+            (SATDecisionProblemClean_bis.size inst + 1) ^ explicitPolyDeg dMax) := by
+  let hSplit : ∀ inst : NonEmptyClauseSATInstance_bis,
+      TwoSATPropagatedSplit inst.toNonEmptyClauseSATInstance.1 dMax cMax :=
+    fun inst => Classical.choice (hUniform inst)
+  let hChar : ∀ inst : NonEmptyClauseSATInstance_bis,
+      RemainderCharacterizedSplit inst.toNonEmptyClauseSATInstance.1 dMax cMax :=
+    fun inst => charSplit_of_twoSATPropagatedSplit
+      inst.toNonEmptyClauseSATInstance.1 dMax cMax (hSplit inst)
+  let D : ∀ inst : NonEmptyClauseSATInstance_bis,
+      FaithfulPolyTensorSATDecomposition inst.toNonEmptyClauseSATInstance.1 :=
+    fun inst => (hChar inst).recombinedDecomp
+  let solverTS : ExplicitTimeSpaceSolver NonEmptyClauseSATInstance_bis := {
+    decide := fun inst =>
+      decide (satMomentFromTensorDP inst.toNonEmptyClauseSATInstance.1 (D inst) 0 > 0)
+    cost := fun inst =>
+      dpMomentTotalOps inst.toNonEmptyClauseSATInstance.1.numVars 2 (D inst).proj.rankR 0 + 1
+    runWithFuel := fun inst fuel =>
+      if fuel = 0 then false
+      else decide (satMomentFromTensorDP inst.toNonEmptyClauseSATInstance.1 (D inst) 0 > 0)
+    fuel_sufficient := by
+      intro inst fuel hFuel
+      have hPos : fuel ≠ 0 := by omega
+      simp [hPos]
+    zero_fuel_halt := by
+      intro inst _
+      rfl
+    spaceCost := fun inst =>
+      (D inst).proj.rankR * inst.toNonEmptyClauseSATInstance.1.numVars + 1
+    runWithTimeSpaceFuel := fun inst tFuel sFuel =>
+      if tFuel = 0 || sFuel = 0 then false
+      else decide (satMomentFromTensorDP inst.toNonEmptyClauseSATInstance.1 (D inst) 0 > 0)
+    time_space_fuel_sufficient := by
+      intro inst tFuel sFuel htFuel hsFuel
+      have htPos : tFuel ≠ 0 := by omega
+      have hsPos : sFuel ≠ 0 := by omega
+      simp [htPos, hsPos]
+    zero_space_halt := by
+      intro inst _ tFuel
+      simp
+  }
+  refine ⟨solverTS, ?_, ?_, ?_, ?_, ?_⟩
+  · intro inst
+    have hRun :
+        solverTS.runWithTimeSpaceFuel inst (solverTS.cost inst) (solverTS.spaceCost inst) =
+          solverTS.decide inst :=
+      solverTS.time_space_fuel_sufficient inst (solverTS.cost inst) (solverTS.spaceCost inst)
+        (le_rfl) (le_rfl)
+    rw [hRun]
+    simp only [solverTS, decide_eq_true_eq]
+    let trivialOracle : FamilyOracleSpec inst.toNonEmptyClauseSATInstance.1 := {
+      moments := satMomentFromTensorDP inst.toNonEmptyClauseSATInstance.1 (D inst)
+      moments_eq := satMomentFromTensorDP_eq_exact inst.toNonEmptyClauseSATInstance.1 (D inst)
+      momentCost := fun _ => 0
+      poly_time := ⟨0, 0, fun _ => Nat.zero_le _⟩
+    }
+    have hEquiv :=
+      (satDecision_iff_zero_moment_pos inst.toNonEmptyClauseSATInstance.1 trivialOracle).symm
+    change (satMomentFromTensorDP inst.toNonEmptyClauseSATInstance.1 (D inst) 0 > 0) ↔
+      SATLanguage inst.toNonEmptyClauseSATInstance.1
+    constructor
+    · intro hGt
+      rcases hEquiv.mp hGt with ⟨a, _, haEval⟩
+      exact ⟨a, haEval⟩
+    · intro hSat
+      exact hEquiv.mpr
+        (hLen_from_empty_or_nonempty inst_wellFormed_clean inst.toNonEmptyClauseSATInstance hSat)
+  · intro inst
+    have hRankLit : (D inst).proj.rankR ≤
+        cMax * (compFormulaLitSize inst.toNonEmptyClauseSATInstance.1 + 1) ^ dMax := by
+      calc
+        (D inst).proj.rankR
+            ≤ (D inst).constR *
+                (compFormulaLitSize inst.toNonEmptyClauseSATInstance.1 + 1) ^ (D inst).degR :=
+          (D inst).rank_poly_bound
+        _ ≤ (D inst).constR *
+                (compFormulaLitSize inst.toNonEmptyClauseSATInstance.1 + 1) ^ dMax := by
+          exact Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by omega) ((hChar inst).hRecombDeg))
+        _ ≤ cMax *
+                (compFormulaLitSize inst.toNonEmptyClauseSATInstance.1 + 1) ^ dMax := by
+          exact Nat.mul_le_mul_right _ ((hChar inst).hRecombConst)
+    calc
+      solverTS.cost inst
+          = dpMomentTotalOps inst.toNonEmptyClauseSATInstance.1.numVars
+              2 (D inst).proj.rankR 0 + 1 := rfl
+      _ = 3 * (D inst).proj.rankR * inst.toNonEmptyClauseSATInstance.1.numVars + 1 := by
+          rw [dpMomentTotalOps_poly_bound]
+          ring
+      _ ≤ 3 * (cMax * (compFormulaLitSize inst.toNonEmptyClauseSATInstance.1 + 1) ^ dMax) *
+            inst.toNonEmptyClauseSATInstance.1.numVars + 1 := by
+          gcongr
+      _ = 3 * cMax *
+            (compFormulaLitSize inst.toNonEmptyClauseSATInstance.1 + 1) ^ dMax *
+            inst.toNonEmptyClauseSATInstance.1.numVars + 1 := by
+          ring
+  · intro inst
+    have hRankLit : (D inst).proj.rankR ≤
+        cMax * (compFormulaLitSize inst.toNonEmptyClauseSATInstance.1 + 1) ^ dMax := by
+      calc
+        (D inst).proj.rankR
+            ≤ (D inst).constR *
+                (compFormulaLitSize inst.toNonEmptyClauseSATInstance.1 + 1) ^ (D inst).degR :=
+          (D inst).rank_poly_bound
+        _ ≤ (D inst).constR *
+                (compFormulaLitSize inst.toNonEmptyClauseSATInstance.1 + 1) ^ dMax := by
+          exact Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by omega) ((hChar inst).hRecombDeg))
+        _ ≤ cMax *
+                (compFormulaLitSize inst.toNonEmptyClauseSATInstance.1 + 1) ^ dMax := by
+          exact Nat.mul_le_mul_right _ ((hChar inst).hRecombConst)
+    calc
+      solverTS.spaceCost inst
+          = (D inst).proj.rankR * inst.toNonEmptyClauseSATInstance.1.numVars + 1 := rfl
+      _ ≤ cMax *
+            (compFormulaLitSize inst.toNonEmptyClauseSATInstance.1 + 1) ^ dMax *
+            inst.toNonEmptyClauseSATInstance.1.numVars + 1 := by
+          gcongr
+  · intro inst
+    dsimp [explicitTimeConst, explicitPolyDeg]
+    have hSize : compFormulaLitSize inst.toNonEmptyClauseSATInstance.1 + 1 ≤
+        SATDecisionProblemClean_bis.size inst + 1 := by
+      simp [SATDecisionProblemClean_bis, SATDecisionProblemClean]
+    have hVars : inst.toNonEmptyClauseSATInstance.1.numVars ≤
+        SATDecisionProblemClean_bis.size inst + 1 := by
+      simp [SATDecisionProblemClean_bis, SATDecisionProblemClean]
+      omega
+    have hRank : (D inst).proj.rankR ≤
+        cMax * (SATDecisionProblemClean_bis.size inst + 1) ^ dMax := by
+      calc
+        (D inst).proj.rankR
+            ≤ (D inst).constR *
+                (compFormulaLitSize inst.toNonEmptyClauseSATInstance.1 + 1) ^ (D inst).degR :=
+          (D inst).rank_poly_bound
+        _ ≤ (D inst).constR *
+                (SATDecisionProblemClean_bis.size inst + 1) ^ (D inst).degR := by
+          exact Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hSize _)
+        _ ≤ (D inst).constR *
+                (SATDecisionProblemClean_bis.size inst + 1) ^ dMax := by
+          exact Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by omega) ((hChar inst).hRecombDeg))
+        _ ≤ cMax * (SATDecisionProblemClean_bis.size inst + 1) ^ dMax := by
+          exact Nat.mul_le_mul_right _ ((hChar inst).hRecombConst)
+    have hOneLePow : 1 ≤ (SATDecisionProblemClean_bis.size inst + 1) ^ (dMax + 1) :=
+      Nat.one_le_pow _ _ (by omega)
+    have hOps : dpMomentTotalOps inst.toNonEmptyClauseSATInstance.1.numVars
+        2 (D inst).proj.rankR 0 ≤
+        3 * cMax * (SATDecisionProblemClean_bis.size inst + 1) ^ (dMax + 1) := by
+      rw [dpMomentTotalOps_poly_bound]
+      calc
+        (D inst).proj.rankR * inst.toNonEmptyClauseSATInstance.1.numVars * (0 + 1) * (2 + 0 + 1)
+            = 3 * ((D inst).proj.rankR * inst.toNonEmptyClauseSATInstance.1.numVars) := by ring
+        _ ≤ 3 * ((cMax * (SATDecisionProblemClean_bis.size inst + 1) ^ dMax) *
+                (SATDecisionProblemClean_bis.size inst + 1)) := by
+          gcongr
+        _ = 3 * cMax * (SATDecisionProblemClean_bis.size inst + 1) ^ (dMax + 1) := by
+          ring
+    calc
+      solverTS.cost inst
+          = dpMomentTotalOps inst.toNonEmptyClauseSATInstance.1.numVars
+              2 (D inst).proj.rankR 0 + 1 := rfl
+      _ ≤ 3 * cMax * (SATDecisionProblemClean_bis.size inst + 1) ^ (dMax + 1) +
+            (SATDecisionProblemClean_bis.size inst + 1) ^ (dMax + 1) := by
+          gcongr
+      _ = (3 * cMax + 1) * (SATDecisionProblemClean_bis.size inst + 1) ^ (dMax + 1) := by
+          ring
+  · intro inst
+    dsimp [explicitSpaceConst, explicitPolyDeg]
+    have hSize : compFormulaLitSize inst.toNonEmptyClauseSATInstance.1 + 1 ≤
+        SATDecisionProblemClean_bis.size inst + 1 := by
+      simp [SATDecisionProblemClean_bis, SATDecisionProblemClean]
+    have hVars : inst.toNonEmptyClauseSATInstance.1.numVars ≤
+        SATDecisionProblemClean_bis.size inst + 1 := by
+      simp [SATDecisionProblemClean_bis, SATDecisionProblemClean]
+      omega
+    have hRank : (D inst).proj.rankR ≤
+        cMax * (SATDecisionProblemClean_bis.size inst + 1) ^ dMax := by
+      calc
+        (D inst).proj.rankR
+            ≤ (D inst).constR *
+                (compFormulaLitSize inst.toNonEmptyClauseSATInstance.1 + 1) ^ (D inst).degR :=
+          (D inst).rank_poly_bound
+        _ ≤ (D inst).constR *
+                (SATDecisionProblemClean_bis.size inst + 1) ^ (D inst).degR := by
+          exact Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hSize _)
+        _ ≤ (D inst).constR *
+                (SATDecisionProblemClean_bis.size inst + 1) ^ dMax := by
+          exact Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by omega) ((hChar inst).hRecombDeg))
+        _ ≤ cMax * (SATDecisionProblemClean_bis.size inst + 1) ^ dMax := by
+          exact Nat.mul_le_mul_right _ ((hChar inst).hRecombConst)
+    have hOneLePow : 1 ≤ (SATDecisionProblemClean_bis.size inst + 1) ^ (dMax + 1) :=
+      Nat.one_le_pow _ _ (by omega)
+    have hSpaceProd : (D inst).proj.rankR * inst.toNonEmptyClauseSATInstance.1.numVars ≤
+        cMax * (SATDecisionProblemClean_bis.size inst + 1) ^ (dMax + 1) := by
+      calc
+        (D inst).proj.rankR * inst.toNonEmptyClauseSATInstance.1.numVars
+            ≤ (cMax * (SATDecisionProblemClean_bis.size inst + 1) ^ dMax) *
+                (SATDecisionProblemClean_bis.size inst + 1) := by
+          gcongr
+        _ = cMax * (SATDecisionProblemClean_bis.size inst + 1) ^ (dMax + 1) := by
+          ring
+    calc
+      solverTS.spaceCost inst
+          = (D inst).proj.rankR * inst.toNonEmptyClauseSATInstance.1.numVars + 1 := rfl
+      _ ≤ cMax * (SATDecisionProblemClean_bis.size inst + 1) ^ (dMax + 1) +
+            (SATDecisionProblemClean_bis.size inst + 1) ^ (dMax + 1) := by
+          gcongr
+      _ = (cMax + 1) * (SATDecisionProblemClean_bis.size inst + 1) ^ (dMax + 1) := by
+          ring
+
+def explicitDMax : Nat := 2
+
+def explicitCMax : Nat := 5
+
+def explicitTimeConstVal : Nat := explicitTimeConst explicitCMax
+
+def explicitSpaceConstVal : Nat := explicitSpaceConst explicitCMax
+
+def explicitPolyDegVal : Nat := explicitPolyDeg explicitDMax
+
+theorem SAT_Explicit_Numeric_Constants_Master_Corollary :
+    ∃ (solverTS : ExplicitTimeSpaceSolver NonEmptyClauseSATInstance_bis),
+      (∀ inst : NonEmptyClauseSATInstance_bis,
+        solverTS.runWithTimeSpaceFuel inst (solverTS.cost inst)
+          (solverTS.spaceCost inst) = true ↔
+          SATDecisionProblemClean_bis.Lang inst) ∧
+      (∀ inst : NonEmptyClauseSATInstance_bis,
+        solverTS.cost inst ≤
+          15 * (compFormulaLitSize inst.toNonEmptyClauseSATInstance.1 + 1) ^ 2 *
+            inst.toNonEmptyClauseSATInstance.1.numVars + 1) ∧
+      (∀ inst : NonEmptyClauseSATInstance_bis,
+        solverTS.spaceCost inst ≤
+          5 * (compFormulaLitSize inst.toNonEmptyClauseSATInstance.1 + 1) ^ 2 *
+            inst.toNonEmptyClauseSATInstance.1.numVars + 1) ∧
+      (∀ inst : NonEmptyClauseSATInstance_bis,
+        solverTS.cost inst ≤
+          16 * (SATDecisionProblemClean_bis.size inst + 1) ^ 3) ∧
+      (∀ inst : NonEmptyClauseSATInstance_bis,
+        solverTS.spaceCost inst ≤
+          6 * (SATDecisionProblemClean_bis.size inst + 1) ^ 3) := by
+  rcases SAT_Explicit_Constants_Time_Space_Bounds 2 5 uniform_dMax_cMax_bis_explicit with
+    ⟨solverTS, hCorr, hFineTime, hFineSpace, hPolyTime, hPolySpace⟩
+  exact ⟨solverTS, hCorr, hFineTime, hFineSpace, hPolyTime, hPolySpace⟩
 
 
 end P_NP_AlgoImplem

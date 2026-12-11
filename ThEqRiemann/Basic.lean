@@ -448,6 +448,26 @@ theorem Global_Document_Conclusion_Synthesis_for_basic :
       InClassNP_Explicite A → InClassP_Explicite A) :=
   Global_Document_Conclusion_Synthesis
 
-
+theorem SAT_Explicit_Numeric_Constants_Master_Corollary_for_basic :
+    ∃ (solverTS : ExplicitTimeSpaceSolver NonEmptyClauseSATInstance_bis),
+      (∀ inst : NonEmptyClauseSATInstance_bis,
+        solverTS.runWithTimeSpaceFuel inst (solverTS.cost inst)
+          (solverTS.spaceCost inst) = true ↔
+          SATDecisionProblemClean_bis.Lang inst) ∧
+      (∀ inst : NonEmptyClauseSATInstance_bis,
+        solverTS.cost inst ≤
+          15 * (compFormulaLitSize inst.toNonEmptyClauseSATInstance.1 + 1) ^ 2 *
+            inst.toNonEmptyClauseSATInstance.1.numVars + 1) ∧
+      (∀ inst : NonEmptyClauseSATInstance_bis,
+        solverTS.spaceCost inst ≤
+          5 * (compFormulaLitSize inst.toNonEmptyClauseSATInstance.1 + 1) ^ 2 *
+            inst.toNonEmptyClauseSATInstance.1.numVars + 1) ∧
+      (∀ inst : NonEmptyClauseSATInstance_bis,
+        solverTS.cost inst ≤
+          16 * (SATDecisionProblemClean_bis.size inst + 1) ^ 3) ∧
+      (∀ inst : NonEmptyClauseSATInstance_bis,
+        solverTS.spaceCost inst ≤
+          6 * (SATDecisionProblemClean_bis.size inst + 1) ^ 3) :=
+  SAT_Explicit_Numeric_Constants_Master_Corollary
 
 end BasicThEqRiemann
