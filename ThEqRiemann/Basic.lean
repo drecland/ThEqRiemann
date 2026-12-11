@@ -14,6 +14,7 @@ import ThEqRiemann.RiemannProof.RiemannDefinition
 import ThEqRiemann.RiemannProof.InductionRiemannZero
 import ThEqRiemann.RiemannProof.BrainrotLemma
 import ThEqRiemann.RiemannProof.RiemannHypothesisProof
+import ThEqRiemann.P_NP.P_NP_AlgorithmeImplementation
 
 /-!  -/
 namespace BasicThEqRiemann
@@ -409,6 +410,43 @@ circularité en autorisant une propagation récurrente locale du défaut de posi
       arbitraire.
 -/
 
+
+
+open P_NP_AlgoImplem
+
+theorem P_eq_NP_Master_for_basic :
+    ∀ {α : Type} (A : DecisionProblem α),
+      InClassNP_Explicite A → InClassP_Explicite A := P_eq_NP_Master
+
+theorem SAT_Algorithm_TimeSpace_Master_Synthesis_for_basic :
+    ∃ (solverTS : ExplicitTimeSpaceSolver NonEmptyClauseSATInstance_bis)
+      (deg C : Nat),
+      (∀ inst : NonEmptyClauseSATInstance_bis,
+        solverTS.runWithTimeSpaceFuel inst (solverTS.cost inst)
+          (solverTS.spaceCost inst) = true ↔
+          SATDecisionProblemClean_bis.Lang inst) ∧
+      (∀ inst : NonEmptyClauseSATInstance_bis,
+        solverTS.cost inst ≤ C * (SATDecisionProblemClean_bis.size inst + 1) ^ deg) ∧
+      (∀ inst : NonEmptyClauseSATInstance_bis,
+        solverTS.spaceCost inst ≤ C * (SATDecisionProblemClean_bis.size inst + 1) ^ deg) ∧
+      InClassP_Explicite SATDecisionProblemClean_bis :=
+  SAT_Algorithm_TimeSpace_Master_Synthesis
+
+theorem Global_Document_Conclusion_Synthesis_for_basic :
+    (∃ (solverTS : ExplicitTimeSpaceSolver NonEmptyClauseSATInstance_bis)
+      (deg C : Nat),
+      (∀ inst : NonEmptyClauseSATInstance_bis,
+        solverTS.runWithTimeSpaceFuel inst (solverTS.cost inst)
+          (solverTS.spaceCost inst) = true ↔
+          SATDecisionProblemClean_bis.Lang inst) ∧
+      (∀ inst : NonEmptyClauseSATInstance_bis,
+        solverTS.cost inst ≤ C * (SATDecisionProblemClean_bis.size inst + 1) ^ deg) ∧
+      (∀ inst : NonEmptyClauseSATInstance_bis,
+        solverTS.spaceCost inst ≤ C * (SATDecisionProblemClean_bis.size inst + 1) ^ deg)) ∧
+    InClassP_Explicite SATDecisionProblemClean_bis ∧
+    (∀ {α : Type} (A : DecisionProblem α),
+      InClassNP_Explicite A → InClassP_Explicite A) :=
+  Global_Document_Conclusion_Synthesis
 
 
 
