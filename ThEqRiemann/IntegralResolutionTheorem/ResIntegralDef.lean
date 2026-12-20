@@ -185,4 +185,62 @@ noncomputable def polyOfVec {D : ℕ} (b : Fin (D + 1) → ℝ) : Polynomial ℝ
 
 
 
+noncomputable def resolutionMoment (T : End ℂ V) (k : ℕ) : ℂ :=
+  resInt T (fun μ => μ ^ k)
+
+noncomputable def hankel0Resolution (T : End ℂ V) (K : ℕ) :
+    Matrix (Fin K) (Fin K) ℂ :=
+  Matrix.of fun i j => resolutionMoment T ((i : ℕ) + (j : ℕ))
+
+noncomputable def hankel1Resolution (T : End ℂ V) (K : ℕ) :
+    Matrix (Fin K) (Fin K) ℂ :=
+  Matrix.of fun i j => resolutionMoment T ((i : ℕ) + (j : ℕ) + 1)
+
+
+
+noncomputable def dunfordRieszMomentOp
+    [NormedAddCommGroup (End ℂ V)] [NormedSpace ℂ (End ℂ V)]
+    (T : End ℂ V) (c : ℂ) (R : ℝ) (k : ℕ) : End ℂ V :=
+  (1 / (2 * Real.pi * Complex.I)) •
+    (∮ z in C(c, R), z ^ k •
+      Ring.inverse ((algebraMap ℂ (End ℂ V) z) - T))
+
+noncomputable def dunfordRieszMoment (T : End ℂ V) (c : ℂ) (R : ℝ) (k : ℕ) : ℂ :=
+  (1 / (2 * Real.pi * Complex.I)) *
+    (∮ z in C(c, R), z ^ k * LinearMap.trace ℂ V
+      (Ring.inverse ((algebraMap ℂ (End ℂ V) z) - T)))
+
+noncomputable def hankel0Dunford (T : End ℂ V) (c : ℂ) (R : ℝ) (K : ℕ) :
+    Matrix (Fin K) (Fin K) ℂ :=
+  Matrix.of fun i j => dunfordRieszMoment T c R ((i : ℕ) + (j : ℕ))
+
+noncomputable def hankel1Dunford (T : End ℂ V) (c : ℂ) (R : ℝ) (K : ℕ) :
+    Matrix (Fin K) (Fin K) ℂ :=
+  Matrix.of fun i j => dunfordRieszMoment T c R ((i : ℕ) + (j : ℕ) + 1)
+
+noncomputable def obsMoment {K : ℕ} (lam : Fin K → ℂ) (w : Fin K → ℂ) (k : ℕ) : ℂ :=
+  ∑ j : Fin K, w j * (lam j) ^ k
+
+noncomputable def hankel0Obs {K : ℕ} (lam : Fin K → ℂ) (w : Fin K → ℂ) :
+    Matrix (Fin K) (Fin K) ℂ :=
+  Matrix.of fun i j => obsMoment lam w ((i : ℕ) + (j : ℕ))
+
+noncomputable def hankel1Obs {K : ℕ} (lam : Fin K → ℂ) (w : Fin K → ℂ) :
+    Matrix (Fin K) (Fin K) ℂ :=
+  Matrix.of fun i j => obsMoment lam w ((i : ℕ) + (j : ℕ) + 1)
+
+noncomputable def vandermondeObs {K : ℕ} (lam : Fin K → ℂ) : Matrix (Fin K) (Fin K) ℂ :=
+  Matrix.of fun i j => (lam j) ^ (i : ℕ)
+
+noncomputable def diagonalObs {K : ℕ} (w : Fin K → ℂ) : Matrix (Fin K) (Fin K) ℂ :=
+  Matrix.diagonal w
+
+noncomputable def resolutionHankel0 (T : End ℂ V) (K : ℕ) :
+    Matrix (Fin K) (Fin K) ℂ :=
+  Matrix.of fun i j => resolutionMoment T ((i : ℕ) + (j : ℕ))
+
+noncomputable def resolutionHankel1 (T : End ℂ V) (K : ℕ) :
+    Matrix (Fin K) (Fin K) ℂ :=
+  Matrix.of fun i j => resolutionMoment T ((i : ℕ) + (j : ℕ) + 1)
+
 end ResDef
