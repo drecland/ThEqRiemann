@@ -7,8 +7,7 @@ import ThEqRiemann.EqTheorem.EigenSpectrumHankel
 /-! ... -/
 namespace FastEqTheorem
 
-open ResDef DefinitionsThEq CircInt2 Matrix
-open Module ResDef DefinitionsThEq
+open ResDef DefinitionsThEq CircInt2 Matrix Module
 open scoped Matrix BigOperators
 
 variable {V : Type*} [AddCommGroup V] [Module ℂ V] [FiniteDimensional ℂ V]
