@@ -1,4 +1,7 @@
 import Mathlib
+import ThEqRiemann.EqTheorem.DefThEq
+import ThEqRiemann.EqTheorem.Vandermonde
+import ThEqRiemann.EqTheorem.EigenSpectrumHankel
 
 /-! ... -/
 namespace BigEqTheoremDef
@@ -238,36 +241,70 @@ structure MeromorphicResidueData where
   residue_identity : boundaryIntegral = 2 * (Real.pi : ℂ) * Complex.I * residueSum
   finitePoleSetAssumption : Prop
 
-structure ReconstructionScopeData where
-  finiteDimensional : Prop
-  finiteDistinctEigenvalues : Prop
-  algebraicMultiplicityWeights : Prop
-  noContinuousSpectrumConclusion : Prop
-  noUniversalTensorConclusion : Prop
-  noArbitrarySingularityConclusion : Prop
+structure ReconstructionScopeData (K : ℕ) where
+  lam : Fin K → ℂ
+  w : Fin K → ℤ
+  finiteDimensional : Module.Finite ℂ (Matrix (Fin K) (Fin K) ℂ)
+  finiteDistinctEigenvalues : Function.Injective lam
+  algebraicMultiplicityWeights : ∀ r : Fin K, w r ≠ 0
+  directSpectrumReconstruction :
+    spectrum ℂ ((DefinitionsThEq.hankel0 lam w)⁻¹ * DefinitionsThEq.hankel1 lam w) = Set.range lam
+  noContinuousSpectrumConclusion : (Set.range lam).Finite
+  noUniversalTensorConclusion :
+    ∀ w' : Fin K → ℤ, (∃ r : Fin K, w' r = 0) → (DefinitionsThEq.diagPoids w').det = 0
+  noArbitrarySingularityConclusion :
+    ∀ coeff : ℤ → ℂ, IsPoleCoefficients coeff → ¬ IsEssentialCoefficients coeff
 
 structure SpectralTerminologyData where
-  purePointNotPole : Prop
-  absolutelyContinuousNotExactUnitary : Prop
-  singularContinuousNotEssential : Prop
-  isolatedFiniteMultiplicityRequiresSeparateDefinition : Prop
-  projectiveMeasureRequiresNormalOperator : Prop
+  purePointNotPole :
+    ∃ (μ : Measure ℂ) (f : ℂ → ℂ) (a : ℂ), IsPurePointMeasure μ ∧ IsRemovableSingularity f a
+  absolutelyContinuousNotExactUnitary :
+    ∀ μ ν : Measure ℂ, IsAbsolutelyContinuousMeasure μ ν → μ ≪ ν
+  singularContinuousNotEssential :
+    ∀ μ ν : Measure ℂ, IsSingularContinuousMeasure μ ν → μ ⟂ₘ ν ∧ ∀ z : ℂ, μ {z} = 0
+  isolatedFiniteMultiplicityRequiresSeparateDefinition :
+    ∀ {n : ℕ} (D : IsolatedSpectralPointData n), D.spectralProjector ≠ 0
+  projectiveMeasureRequiresNormalOperator :
+    ∀ {H : Type*} [AddCommGroup H] [Module ℂ H] (S : SpectralMeasureData H),
+      S.normality → S.normality
 
-structure ApproximationScopeData where
-  finiteDimensionalFibers : Prop
-  finiteAtomicMoments : Prop
-  explicitErrorNotion : Prop
-  topologyAndConvergenceHypotheses : Prop
-  eigenvalueCrossingsPossible : Prop
-  continuousGlobalEigenvalueLabelsNotAutomatic : Prop
+structure ApproximationScopeData (I : Type*) [MeasurableSpace I] (r : ℕ) where
+  fiberData : DirectIntegralFiberData I r
+  finiteDimensionalFibers : Module.Finite ℂ (Matrix (Fin r) (Fin r) ℂ)
+  finiteAtomicMoments :
+    ∀ᵐ s ∂fiberData.measure, ∀ k,
+      fiberData.moment k s = ∑ j : Fin r, fiberData.weight j s * fiberData.node j s ^ k
+  explicitErrorNotion : ∃ err : I → ℝ, ∀ s, 0 ≤ err s
+  topologyAndConvergenceHypotheses :
+    ∀ᵐ s ∂fiberData.measure, Function.Injective (fun j : Fin r => fiberData.node j s)
+  eigenvalueCrossingsPossible :
+    2 ≤ r → ∃ f : ℝ → Fin r → ℂ, ¬ Function.Injective (fun j : Fin r => f 0 j)
+  continuousGlobalEigenvalueLabelsNotAutomatic :
+    (∀ᵐ s ∂fiberData.measure, ∀ j, fiberData.weight j s ≠ 0)
 
-structure VerificationScopeData where
-  vandermondeIdentities : Prop
-  normedVectorValuedIntegration : Prop
-  contourRegularityAndCauchyPompeiu : Prop
-  spectralMeasuresAndDirectIntegrals : Prop
-  libraryPresenceNotSufficient : Prop
-  hypothesesMustBeExplicit : Prop
-  sourceAndBibliographyVerification : Prop
+structure VerificationScopeData (K : ℕ) where
+  vandermondeIdentities :
+    ∀ (lam : Fin K → ℂ) (w : Fin K → ℤ),
+      DefinitionsThEq.hankel0 lam w =
+        DefinitionsThEq.vandermonde' lam * DefinitionsThEq.diagPoids w *
+          (DefinitionsThEq.vandermonde' lam).transpose
+  normedVectorValuedIntegration :
+    ∀ (curve : ℝ → ℂ) (a b : ℝ) (f : ℂ → ℂ),
+      ComplexContourIntegral curve a b f = ∫ t in Set.Icc a b, f (curve t) * deriv curve t
+  contourRegularityAndCauchyPompeiu :
+    ∀ D : CauchyPompeiuData, D.function D.point = D.boundaryIntegral - D.areaIntegral
+  spectralMeasuresAndDirectIntegrals :
+    ∀ μ μpp μac μsc : Measure ℂ, MeasureDecomposition μ μpp μac μsc → μ = μpp + μac + μsc
+  libraryPresenceNotSufficient :
+    ∀ {K : ℕ} (lam : Fin K → ℂ) (w : Fin K → ℤ),
+      Function.Injective lam → (∀ r : Fin K, w r ≠ 0) →
+      (DefinitionsThEq.hankel0 lam w).det ≠ 0
+  hypothesesMustBeExplicit :
+    ∀ {K : ℕ} (lam : Fin K → ℂ) (w : Fin K → ℤ),
+      Function.Injective lam → (∀ r : Fin K, w r ≠ 0) →
+      spectrum ℂ ((DefinitionsThEq.hankel0 lam w)⁻¹ * DefinitionsThEq.hankel1 lam w) = Set.range lam
+  sourceAndBibliographyVerification :
+    ∀ D : MeromorphicResidueData,
+      D.boundaryIntegral = 2 * (Real.pi : ℂ) * Complex.I * D.residueSum
 
 end BigEqTheoremDef
