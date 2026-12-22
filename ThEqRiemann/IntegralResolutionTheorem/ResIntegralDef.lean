@@ -243,4 +243,29 @@ noncomputable def resolutionHankel1 (T : End ℂ V) (K : ℕ) :
     Matrix (Fin K) (Fin K) ℂ :=
   Matrix.of fun i j => resolutionMoment T ((i : ℕ) + (j : ℕ) + 1)
 
+
+
+def IsLogSpectralPrimitive (T : End ℂ V) (Φ : ℂ → ℂ) (U : Set ℂ) : Prop :=
+  ∀ z ∈ U, HasDerivAt Φ
+    (LinearMap.trace ℂ V (Ring.inverse ((algebraMap ℂ (End ℂ V) z) - T))) z
+
+noncomputable def traceMoment (T : End ℂ V) (k : ℕ) : ℂ :=
+  LinearMap.trace ℂ V (T ^ k)
+
+noncomputable def traceHankel0 (T : End ℂ V) (n : ℕ) : Matrix (Fin n) (Fin n) ℂ :=
+  Matrix.of fun i j => traceMoment T ((i : ℕ) + (j : ℕ))
+
+noncomputable def traceHankel1 (T : End ℂ V) (n : ℕ) : Matrix (Fin n) (Fin n) ℂ :=
+  Matrix.of fun i j => traceMoment T ((i : ℕ) + (j : ℕ) + 1)
+
+noncomputable def dunfordRieszHankel0 (T : End ℂ V) (c : ℂ) (R : ℝ) (n : ℕ) :
+    Matrix (Fin n) (Fin n) ℂ :=
+  Matrix.of (fun i j => dunfordRieszMoment T c R ((i : ℕ) + (j : ℕ)))
+
+noncomputable def dunfordRieszHankel1 (T : End ℂ V) (c : ℂ) (R : ℝ) (n : ℕ) :
+    Matrix (Fin n) (Fin n) ℂ :=
+  Matrix.of (fun i j => dunfordRieszMoment T c R ((i : ℕ) + (j : ℕ) + 1))
+
+
+
 end ResDef
