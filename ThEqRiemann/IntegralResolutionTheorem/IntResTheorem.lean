@@ -1,4 +1,4 @@
-import mathlib
+import Mathlib
 import ThEqRiemann.IntegralResolutionTheorem.ResIntegralDef
 import ThEqRiemann.IntegralResolutionTheorem.PartialSumProp
 import ThEqRiemann.IntegralResolutionTheorem.PfPolynomial

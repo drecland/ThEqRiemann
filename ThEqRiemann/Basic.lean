@@ -3,7 +3,7 @@ Copyright (c) 2026 Drecland (Côte Léandre Bernard) . All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Drecland (Côte Léandre Bernard)
 -/
-import mathlib
+import Mathlib
 import ThEqRiemann.EqTheorem.DefThEq
 import ThEqRiemann.EqTheorem.EquationnaryTheorem
 import ThEqRiemann.EqTheorem.ObservableAnalytiqueSelection

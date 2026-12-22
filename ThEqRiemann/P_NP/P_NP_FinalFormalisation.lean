@@ -1,4 +1,4 @@
-import mathlib
+import Mathlib
 import ThEqRiemann.P_NP.P_NP_CycleTransformation
 import ThEqRiemann.P_NP.PvsNP
 import ThEqRiemann.P_NP.P_NP_Definitions

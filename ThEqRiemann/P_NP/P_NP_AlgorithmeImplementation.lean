@@ -1,10 +1,10 @@
-import mathlib
+import Mathlib
 import ThEqRiemann.EqTheorem.DefThEq
 import ThEqRiemann.EqTheorem.EquationnaryTheorem
 import ThEqRiemann.IntegralResolutionTheorem.MtSpec
 import ThEqRiemann.IntegralResolutionTheorem.CircleIntegration2
 import ThEqRiemann.IntegralResolutionTheorem.ResIntegralDef
-import ThEqRiemann.IntegralResolutionTheorem.intResTheorem
+import ThEqRiemann.IntegralResolutionTheorem.IntResTheorem
 import ThEqRiemann.P_NP.P_NP_AlgorithmeAddon
 
 /-! -/

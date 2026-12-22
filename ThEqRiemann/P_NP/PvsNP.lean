@@ -1,4 +1,4 @@
-import mathlib
+import Mathlib
 import ThEqRiemann.IntegralResolutionTheorem.ResIntegralDef
 import ThEqRiemann.IntegralResolutionTheorem.IntResTheorem
 import ThEqRiemann.IntegralResolutionTheorem.CircleIntegration2
@@ -6,7 +6,7 @@ import ThEqRiemann.IntegralResolutionTheorem.PartialSumProp
 import ThEqRiemann.IntegralResolutionTheorem.MtSpec
 import ThEqRiemann.IntegralResolutionTheorem.PfPolynomial
 import ThEqRiemann.P_NP.P_NP_Definitions
-import ThEqRiemann.P_NP.P_NP_AddonsToConclude
+import ThEqRiemann.P_NP.P_NP_addonsToConclude
 /-! -/
 namespace P_NP
 

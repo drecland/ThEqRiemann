@@ -1,4 +1,4 @@
-import mathlib
+import Mathlib
 import ThEqRiemann.RiemannProof.RiemannDefinition
 import ThEqRiemann.RiemannEndProof.RiemannEndDefinition
 import ThEqRiemann.RiemannProof.XiEntiereProp

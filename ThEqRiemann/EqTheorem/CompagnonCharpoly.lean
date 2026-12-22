@@ -1,4 +1,4 @@
-import mathlib
+import Mathlib
 import ThEqRiemann.EqTheorem.DefThEq
 import ThEqRiemann.EqTheorem.Charpoly
 

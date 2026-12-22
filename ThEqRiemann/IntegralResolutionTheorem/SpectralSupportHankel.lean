@@ -1,4 +1,4 @@
-import mathlib
+import Mathlib
 import ThEqRiemann.IntegralResolutionTheorem.ResIntegralDef
 import ThEqRiemann.IntegralResolutionTheorem.ExistQ_Annulator
 import ThEqRiemann.IntegralResolutionTheorem.DefPosHankelResInt

@@ -1,1 +1,0 @@
-this file is for the creation of the folder BigEqTheorem in the github repo

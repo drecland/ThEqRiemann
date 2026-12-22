@@ -1,4 +1,4 @@
-import mathlib
+import Mathlib
 import ThEqRiemann.RiemannProof.RiemannDefinition
 import ThEqRiemann.ComplementRiemann.ChangementVariable
 import ThEqRiemann.RiemannProof.XiDecaleProp

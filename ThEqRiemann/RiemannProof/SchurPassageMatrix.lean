@@ -1,4 +1,4 @@
-import mathlib
+import Mathlib
 import ThEqRiemann.RiemannProof.RiemannDefinition
 import ThEqRiemann.RiemannProof.SchurDiagonalisation
 import ThEqRiemann.EqTheorem.Vandermonde
