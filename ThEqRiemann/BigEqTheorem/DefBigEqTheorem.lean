@@ -1,17 +1,18 @@
 import Mathlib
 
+/-! ... -/
 namespace BigEqTheoremDef
 
 open scoped BigOperators
-open MeasureTheory
+open MeasureTheory Complex
 
 noncomputable def atomicMoment (K : ℕ) (nodes weights : Fin K → ℂ) (k : ℕ) : ℂ :=
   ∑ j : Fin K, weights j * nodes j ^ k
 
-def hankel0 (K : ℕ) (nodes weights : Fin K → ℂ) : Matrix (Fin K) (Fin K) ℂ :=
+noncomputable def hankel0 (K : ℕ) (nodes weights : Fin K → ℂ) : Matrix (Fin K) (Fin K) ℂ :=
   fun a b => atomicMoment K nodes weights (a.val + b.val)
 
-def hankel1 (K : ℕ) (nodes weights : Fin K → ℂ) : Matrix (Fin K) (Fin K) ℂ :=
+noncomputable def hankel1 (K : ℕ) (nodes weights : Fin K → ℂ) : Matrix (Fin K) (Fin K) ℂ :=
   fun a b => atomicMoment K nodes weights (a.val + b.val + 1)
 
 def vandermonde (K : ℕ) (nodes : Fin K → ℂ) : Matrix (Fin K) (Fin K) ℂ :=
@@ -156,8 +157,8 @@ structure DirectIntegralFiberData (I : Type*) [MeasurableSpace I] (r : ℕ) wher
 
 structure IsolatedSingularityData (f : ℂ → ℂ) (a : ℂ) (R : ℝ) where
   positiveRadius : 0 < R
-  holomorphicOnPuncturedDisk : ∀ z, 0 < Complex.abs (z - a) →
-    Complex.abs (z - a) < R → AnalyticAt ℂ f z
+  holomorphicOnPuncturedDisk : ∀ z, 0 < ‖z - a‖ →
+    ‖z - a‖ < R → AnalyticAt ℂ f z
   laurentCoefficient : ℤ → ℂ
   residue : ℂ
   residue_eq : residue = laurentCoefficient (-1)
@@ -176,7 +177,7 @@ def IsBranchCut (D : Set ℂ) (boundaryValue₁ boundaryValue₂ : ℂ → ℂ) 
   ∃ z, z ∈ D ∧ boundaryValue₁ z ≠ boundaryValue₂ z
 
 def IsCauchyPompeiuDomain (Ω : Set (ℝ × ℝ)) : Prop :=
-  IsOpen Ω ∧ IsBounded Ω
+  IsOpen Ω ∧ Bornology.IsBounded Ω
 
 structure CauchyPompeiuData where
   domain : Set (ℝ × ℝ)
@@ -200,10 +201,10 @@ structure ComplexContourData where
   liesInResolventSet : Prop
   spectralIndexCondition : Prop
 
-def ComplexContourIntegral (curve : ℝ → ℂ) (a b : ℝ) (f : ℂ → ℂ) : ℂ :=
+noncomputable def ComplexContourIntegral (curve : ℝ → ℂ) (a b : ℝ) (f : ℂ → ℂ) : ℂ :=
   ∫ t in Set.Icc a b, f (curve t) * deriv curve t
 
-def PlanarAreaIntegral (Ω : Set (ℝ × ℝ)) (f : ℝ × ℝ → ℂ) : ℂ :=
+noncomputable def PlanarAreaIntegral (Ω : Set (ℝ × ℝ)) (f : ℝ × ℝ → ℂ) : ℂ :=
   ∫ x in Ω, f x
 
 def DiagonalizableMatrix (n : ℕ) (T : Matrix (Fin n) (Fin n) ℂ) : Prop :=
