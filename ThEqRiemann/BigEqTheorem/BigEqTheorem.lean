@@ -94,7 +94,7 @@ theorem grand_theoreme_equationnaire_global {K : ℕ}
     let C := global_spectral_characterization Dcont
     cases C with
     | mk hf hr ho he hs hg ht hd =>
-      exact ⟨hf, hr, ho, he, hs, by rw [hdiscrete]; exact hg,
-        ht, hd⟩⟩
+      refine ⟨hf, hr, ho, he, hs, ?_, ht, hd⟩
+      rw [hg, hdiscrete]⟩
 
 end BigEqTheorem
