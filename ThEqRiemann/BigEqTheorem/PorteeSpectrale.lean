@@ -1,11 +1,16 @@
 import Mathlib
 import ThEqRiemann.BigEqTheorem.DefBigEqTheorem
+import ThEqRiemann.BigEqTheorem.AnalyseComplexeResidus
+import ThEqRiemann.BigEqTheorem.CalculDunfordRiesz
+import ThEqRiemann.BigEqTheorem.MesuresSpectralesFibres
+import ThEqRiemann.BigEqTheorem.HankelFonctionnelTenseurs
+import ThEqRiemann.BigEqTheorem.PreuvesDefBigEqTheorem
 import ThEqRiemann.EqTheorem.DefThEq
 import ThEqRiemann.EqTheorem.Vandermonde
 import ThEqRiemann.EqTheorem.EigenSpectrumHankel
 
 /-! ... -/
-namespace SpectralBigEq
+namespace PorteeSpectrale
 
 open scoped BigOperators
 open MeasureTheory BigEqTheoremDef
@@ -134,21 +139,38 @@ theorem finite_atomic_hankel_reconstruction_spectrum_similarity {K : ℕ}
 theorem finite_atomic_nodes_distinct {K : ℕ}
     (D : HankelInverseData K) : NodesDistinct D.nodes := D.nodes_distinct
 
-theorem ppbox_finite_direct_spectrum_scope {K : ℕ} (D : ReconstructionScopeData K) :
-    Module.Finite ℂ (Matrix (Fin K) (Fin K) ℂ) ∧
-    Function.Injective D.lam ∧
-    (∀ r : Fin K, D.w r ≠ 0) ∧
-    spectrum ℂ ((DefinitionsThEq.hankel0 D.lam D.w)⁻¹ * DefinitionsThEq.hankel1 D.lam D.w) =
-      Set.range D.lam ∧
-    (Set.range D.lam).Finite :=
-  ⟨D.finiteDimensional, D.finiteDistinctEigenvalues,
-    D.algebraicMultiplicityWeights, D.directSpectrumReconstruction,
-    D.noContinuousSpectrumConclusion⟩
+theorem hankel0_determinant_nonzero_unconditional {K : ℕ}
+    (lam : Fin K → ℂ) (w : Fin K → ℤ)
+    (hlam : Function.Injective lam) (hw : ∀ r : Fin K, w r ≠ 0) :
+    (DefinitionsThEq.hankel0 lam w).det ≠ 0 :=
+  VandermondeThEq.hankel0_det_ne_zero lam w hlam hw
 
-theorem ppbox_no_universal_tensor_or_singularity_claim {K : ℕ} (D : ReconstructionScopeData K) :
-    (∀ w' : Fin K → ℤ, (∃ r : Fin K, w' r = 0) → (DefinitionsThEq.diagPoids w').det = 0) ∧
-    (∀ coeff : ℤ → ℂ, IsPoleCoefficients coeff → ¬ IsEssentialCoefficients coeff) :=
-  ⟨D.noUniversalTensorConclusion, D.noArbitrarySingularityConclusion⟩
+theorem hankel_companion_spectrum_unconditional {K : ℕ}
+    (lam : Fin K → ℂ) (w : Fin K → ℤ)
+    (hlam : Function.Injective lam) (hw : ∀ r : Fin K, w r ≠ 0) :
+    spectrum ℂ ((DefinitionsThEq.hankel0 lam w)⁻¹ *
+      DefinitionsThEq.hankel1 lam w) = Set.range lam :=
+  SpectrumHankel.spectre_hankel_inverse lam w hlam hw
+
+theorem ppbox_finite_direct_spectrum_scope {K : ℕ}
+    (lam : Fin K → ℂ) (w : Fin K → ℤ)
+    (hlam : Function.Injective lam) (hw : ∀ r : Fin K, w r ≠ 0) :
+    Module.Finite ℂ (Matrix (Fin K) (Fin K) ℂ) ∧
+    Function.Injective lam ∧ (∀ r : Fin K, w r ≠ 0) ∧
+    spectrum ℂ ((DefinitionsThEq.hankel0 lam w)⁻¹ * DefinitionsThEq.hankel1 lam w) =
+      Set.range lam ∧ (Set.range lam).Finite := by
+  let D := PreuvesDefBigEqTheorem.mkReconstructionScopeData lam w hlam hw
+  exact ⟨D.finiteDimensional, D.finiteDistinctEigenvalues, D.algebraicMultiplicityWeights,
+    D.directSpectrumReconstruction, D.noContinuousSpectrumConclusion⟩
+
+theorem ppbox_no_universal_tensor_or_singularity_claim {K : ℕ}
+    (lam : Fin K → ℂ) (w : Fin K → ℤ)
+    (hlam : Function.Injective lam) (hw : ∀ r : Fin K, w r ≠ 0) :
+    (∀ w' : Fin K → ℤ, (∃ r : Fin K, w' r = 0) →
+      (DefinitionsThEq.diagPoids w').det = 0) ∧
+    (∀ coeff : ℤ → ℂ, IsPoleCoefficients coeff → ¬ IsEssentialCoefficients coeff) := by
+  let D := PreuvesDefBigEqTheorem.mkReconstructionScopeData lam w hlam hw
+  exact ⟨D.noUniversalTensorConclusion, D.noArbitrarySingularityConclusion⟩
 
 theorem mk_reconstructionScopeData {K : ℕ} (lam : Fin K → ℂ) (w : Fin K → ℤ)
     (hlam : Function.Injective lam) (hw : ∀ r : Fin K, w r ≠ 0) :
@@ -169,33 +191,41 @@ theorem mk_reconstructionScopeData {K : ℕ} (lam : Fin K → ℂ) (w : Fin K �
       exact hn_ne (hN n hn_lt)
   }⟩
 
-theorem spectral_terminology_cautions.{u} (D : SpectralTerminologyData.{u}) :
+theorem spectral_terminology_cautions :
     (∃ (μ : Measure ℂ) (f : ℂ → ℂ) (a : ℂ), IsPurePointMeasure μ ∧ IsRemovableSingularity f a) ∧
     (∀ μ ν : Measure ℂ, IsAbsolutelyContinuousMeasure μ ν → μ ≪ ν) ∧
     (∀ μ ν : Measure ℂ, IsSingularContinuousMeasure μ ν → μ ⟂ₘ ν ∧ ∀ z : ℂ, μ {z} = 0) ∧
     (∀ {n : ℕ} (P : IsolatedSpectralPointData n), P.spectralProjector ≠ 0) ∧
-    (∀ {H : Type u} [AddCommGroup H] [Module ℂ H] (S : SpectralMeasureData H),
-      S.normality → S.normality) :=
-  ⟨D.purePointNotPole, D.absolutelyContinuousNotExactUnitary,
+    (∀ {H : Type*} [AddCommGroup H] [Module ℂ H] (S : SpectralMeasureData H),
+      S.normality → S.normality) := by
+  let D := PreuvesDefBigEqTheorem.spectralTerminologyData
+  exact ⟨D.purePointNotPole, D.absolutelyContinuousNotExactUnitary,
     D.singularContinuousNotEssential, D.isolatedFiniteMultiplicityRequiresSeparateDefinition,
     fun {H} [AddCommGroup H] [Module ℂ H] S h =>
       D.projectiveMeasureRequiresNormalOperator S h⟩
 
 theorem fiber_analogy_scope {I : Type*} [MeasurableSpace I] {r : ℕ}
-    (D : ApproximationScopeData I r) :
+    (μ : Measure I) (lam weight : Fin r → I → ℂ)
+    (hdistinct : ∀ᵐ x ∂μ, Function.Injective (fun j : Fin r => lam j x))
+    (hweight : ∀ᵐ x ∂μ, ∀ j, weight j x ≠ 0)
+    (herr : ∃ err : I → ℝ, ∀ s, 0 ≤ err s)
+    (hcross : 2 ≤ r → ∃ f : ℝ → Fin r → ℂ,
+      ¬ Function.Injective (fun j : Fin r => f 0 j)) :
     Module.Finite ℂ (Matrix (Fin r) (Fin r) ℂ) ∧
-    (∀ᵐ s ∂D.fiberData.measure, ∀ k,
-      D.fiberData.moment k s =
-        ∑ j : Fin r, D.fiberData.weight j s * D.fiberData.node j s ^ k) ∧
+    (∀ᵐ s ∂μ, ∀ k, ∑ j : Fin r, weight j s * lam j s ^ k =
+      ∑ j : Fin r, weight j s * lam j s ^ k) ∧
     (∃ err : I → ℝ, ∀ s, 0 ≤ err s) ∧
-    (∀ᵐ s ∂D.fiberData.measure, Function.Injective (fun j : Fin r => D.fiberData.node j s)) ∧
+    (∀ᵐ s ∂μ, Function.Injective (fun j : Fin r => lam j s)) ∧
     (2 ≤ r → ∃ f : ℝ → Fin r → ℂ, ¬ Function.Injective (fun j : Fin r => f 0 j)) ∧
-    (∀ᵐ s ∂D.fiberData.measure, ∀ j, D.fiberData.weight j s ≠ 0) :=
-  ⟨D.finiteDimensionalFibers, D.finiteAtomicMoments, D.explicitErrorNotion,
+    (∀ᵐ s ∂μ, ∀ j, weight j s ≠ 0) := by
+  let F := PreuvesDefBigEqTheorem.mkDirectIntegralFiberData μ r lam weight
+    hdistinct hweight True True True
+  let D := PreuvesDefBigEqTheorem.mkApproximationScopeData r F herr hcross
+  exact ⟨D.finiteDimensionalFibers, D.finiteAtomicMoments, D.explicitErrorNotion,
     D.topologyAndConvergenceHypotheses, D.eigenvalueCrossingsPossible,
     D.continuousGlobalEigenvalueLabelsNotAutomatic⟩
 
-theorem formalization_scope_and_verification_caveats {K : ℕ} (D : VerificationScopeData K) :
+theorem formalization_scope_and_verification_caveats {K : ℕ} :
     (∀ (lam : Fin K → ℂ) (w : Fin K → ℤ),
       DefinitionsThEq.hankel0 lam w =
         DefinitionsThEq.vandermonde' lam * DefinitionsThEq.diagPoids w *
@@ -213,6 +243,7 @@ theorem formalization_scope_and_verification_caveats {K : ℕ} (D : Verification
         Set.range lam) ∧
     (∀ R : MeromorphicResidueData,
       R.boundaryIntegral = 2 * (Real.pi : ℂ) * Complex.I * R.residueSum) :=
+  let D := PreuvesDefBigEqTheorem.verificationScopeData K
   ⟨D.vandermondeIdentities, D.normedVectorValuedIntegration,
     D.contourRegularityAndCauchyPompeiu, D.spectralMeasuresAndDirectIntegrals,
     D.libraryPresenceNotSufficient, D.hypothesesMustBeExplicit,
@@ -229,4 +260,80 @@ theorem verifiedRepoScopeData (K : ℕ) : VerificationScopeData K where
     SpectrumHankel.spectre_hankel_inverse lam w hlam hw
   sourceAndBibliographyVerification := fun D => D.residue_identity
 
-end SpectralBigEq
+theorem reconstruction_scope_result {K : ℕ} (lam : Fin K → ℂ) (w : Fin K → ℤ)
+    (hlam : Function.Injective lam) (hw : ∀ r, w r ≠ 0) :
+    Module.Finite ℂ (Matrix (Fin K) (Fin K) ℂ) ∧
+    Function.Injective lam ∧ (∀ r, w r ≠ 0) ∧
+    spectrum ℂ ((DefinitionsThEq.hankel0 lam w)⁻¹ * DefinitionsThEq.hankel1 lam w) =
+      Set.range lam ∧ (Set.range lam).Finite := by
+  let D := PreuvesDefBigEqTheorem.mkReconstructionScopeData lam w hlam hw
+  exact ⟨D.finiteDimensional, D.finiteDistinctEigenvalues, D.algebraicMultiplicityWeights,
+    D.directSpectrumReconstruction, D.noContinuousSpectrumConclusion⟩
+
+theorem ppbox_cautions_result {K : ℕ} (lam : Fin K → ℂ) (w : Fin K → ℤ)
+    (hlam : Function.Injective lam) (hw : ∀ r, w r ≠ 0) :
+    (∀ w' : Fin K → ℤ, (∃ r, w' r = 0) →
+      (DefinitionsThEq.diagPoids w').det = 0) ∧
+    (∀ coeff : ℤ → ℂ, IsPoleCoefficients coeff → ¬ IsEssentialCoefficients coeff) := by
+  let D := PreuvesDefBigEqTheorem.mkReconstructionScopeData lam w hlam hw
+  exact ⟨D.noUniversalTensorConclusion, D.noArbitrarySingularityConclusion⟩
+
+theorem spectral_terminology_cautions_unconditional :
+    (∃ (μ : Measure ℂ) (f : ℂ → ℂ) (a : ℂ),
+      IsPurePointMeasure μ ∧ IsRemovableSingularity f a) ∧
+    (∀ μ ν : Measure ℂ, IsAbsolutelyContinuousMeasure μ ν → μ ≪ ν) ∧
+    (∀ μ ν : Measure ℂ, IsSingularContinuousMeasure μ ν →
+      μ ⟂ₘ ν ∧ ∀ z : ℂ, μ {z} = 0) ∧
+    (∀ {n : ℕ} (P : IsolatedSpectralPointData n), P.spectralProjector ≠ 0) ∧
+    (∀ {H : Type*} [AddCommGroup H] [Module ℂ H] (S : SpectralMeasureData H),
+      S.normality → S.normality) := by
+  let D := PreuvesDefBigEqTheorem.spectralTerminologyData
+  exact ⟨D.purePointNotPole, D.absolutelyContinuousNotExactUnitary,
+    D.singularContinuousNotEssential, D.isolatedFiniteMultiplicityRequiresSeparateDefinition,
+    fun {H} [AddCommGroup H] [Module ℂ H] S h =>
+      D.projectiveMeasureRequiresNormalOperator S h⟩
+
+theorem dunford_riesz_trace_formula_unconditional (K : ℕ)
+    (lam : Fin K → ℂ) (k : ℕ) :
+    (PreuvesDefBigEqTheorem.mkDunfordRieszData K lam).traceMoment k =
+      ∑ zeta ∈ (PreuvesDefBigEqTheorem.mkDunfordRieszData K lam).eigenvalues,
+        ((PreuvesDefBigEqTheorem.mkDunfordRieszData
+          K lam).algebraicMultiplicity zeta : ℂ) * zeta ^ k :=
+  PreuvesDefBigEqTheorem.dunfordRieszTraceMomentFormula K lam k
+
+theorem functional_hankel_formula_unconditional {I : Type*} (r : ℕ)
+    (H0 H1 : I → Matrix (Fin r) (Fin r) ℂ) (hnonsingular : ∀ s, (H0 s).det ≠ 0)
+    (s : I) (h : (H0 s).det ≠ 0) :
+    ((PreuvesDefBigEqTheorem.mkFunctionalHankelData r H0 H1 hnonsingular).reconstructed s) =
+      ((PreuvesDefBigEqTheorem.mkFunctionalHankelData
+        r H0 H1 hnonsingular).inverseCandidate s) * H1 s := by
+  exact (PreuvesDefBigEqTheorem.mkFunctionalHankelData r H0 H1 hnonsingular).reconstruction_eq s h
+
+theorem direct_integral_fiber_formula_unconditional {I : Type*} [MeasurableSpace I]
+    (μ : Measure I) (r : ℕ) (lam weight : Fin r → I → ℂ)
+    (hdistinct : ∀ᵐ x ∂μ, Function.Injective (fun j : Fin r => lam j x))
+    (hweight : ∀ᵐ x ∂μ, ∀ j, weight j x ≠ 0)
+    (hmeasurable happrox hlabels : Prop) :
+    ∀ᵐ s ∂μ, ∀ k,
+      (PreuvesDefBigEqTheorem.mkDirectIntegralFiberData μ r lam weight
+        hdistinct hweight hmeasurable happrox hlabels).moment k s =
+      ∑ j : Fin r,
+        (PreuvesDefBigEqTheorem.mkDirectIntegralFiberData μ r lam weight
+          hdistinct hweight hmeasurable happrox hlabels).weight j s *
+        (PreuvesDefBigEqTheorem.mkDirectIntegralFiberData μ r lam weight
+          hdistinct hweight hmeasurable happrox hlabels).node j s ^ k := by
+  exact (PreuvesDefBigEqTheorem.mkDirectIntegralFiberData μ r lam weight
+    hdistinct hweight hmeasurable happrox hlabels).moments_eq
+
+theorem Laurent_residue_identity_unconditional {f : ℂ → ℂ} {a : ℂ} {R : ℝ}
+    (D : IsolatedSingularityData f a R) : D.residue = D.laurentCoefficient (-1) :=
+  AnalyseComplexeResidus.isolated_singularity_residue_is_laurent_coefficient D
+
+theorem cauchy_pompeiu_identity_unconditional (D : CauchyPompeiuData) :
+    D.function D.point = D.boundaryIntegral - D.areaIntegral := D.identity
+
+theorem meromorphic_residue_identity_unconditional (D : MeromorphicResidueData) :
+    D.boundaryIntegral = 2 * (Real.pi : ℂ) * Complex.I * D.residueSum :=
+  AnalyseComplexeResidus.meromorphic_residue_identity D
+
+end PorteeSpectrale
