@@ -454,4 +454,249 @@ structure GlobalGETAnalyticInput (I : Type*) [MeasurableSpace I] where
         (∀ᵐ s ∂measure, s ∉ A → continuousMultiplicity s = 0) ∧
         (∀ s, s ∈ A → measure {s} ≠ 0)))
 
+
+abbrev GETFiniteDiscreteSectorData (K : ℕ) := FiniteDiscreteGETData K
+
+abbrev GETGlobalInput (I : Type*) [MeasurableSpace I] := GlobalGETAnalyticInput I
+
+structure HolomorphicZeroCellData (f : ℂ → ℂ) (U : Set ℂ) (n : ℕ) where
+  K : ℕ
+  K_positive : 0 < K
+  cell : Set ℂ
+  cell_open : IsOpen cell
+  cell_bounded : Bornology.IsBounded cell
+  cell_closure_inside : closure cell ⊆ U
+  boundaryCurve : ℝ → ℂ
+  boundaryStart : ℝ
+  boundaryFinish : ℝ
+  boundaryAdmissible : Prop
+  boundary_piecewise_C1 : Prop
+  boundaryCoversBoundary : Prop
+  boundary_avoids_zeros : ∀ t ∈ Set.Icc boundaryStart boundaryFinish,
+    f (boundaryCurve t) ≠ 0
+  zero : Fin K → ℂ
+  zero_injective : Function.Injective zero
+  zero_inside : ∀ j, zero j ∈ cell
+  zero_is_root : ∀ j, f (zero j) = 0
+  multiplicity : Fin K → ℤ
+  multiplicity_positive : ∀ j, 0 < multiplicity j
+  zero_set_eq_range : {z | z ∈ cell ∧ f z = 0} = Set.range zero
+  moment : ℕ → ℂ
+  contourMoment : ℕ → ℂ
+  contourMoment_def : ∀ k, contourMoment k =
+    ComplexContourIntegral boundaryCurve boundaryStart boundaryFinish
+      (fun z => z ^ k * deriv f z / f z)
+  logarithmic_residue_moment : ∀ k,
+    moment k = ∑ j : Fin K, (multiplicity j : ℂ) * zero j ^ k
+  contour_moment_eq : ∀ k,
+    contourMoment k = 2 * (Real.pi : ℂ) * Complex.I * moment k
+
+structure CountableHolomorphicZeroExhaustion (f : ℂ → ℂ) (U : Set ℂ) where
+  domain_open : IsOpen U
+  analytic_on_domain : ∀ z ∈ U, AnalyticAt ℂ f z
+  nonzero_on_components : ∀ C : Set ℂ, IsConnected C → IsOpen C → C ⊆ U →
+    ∃ z ∈ C, f z ≠ 0
+  cell : (n : ℕ) → HolomorphicZeroCellData f U n
+  pairwise_disjoint : ∀ n m, n ≠ m → Disjoint (cell n).cell (cell m).cell
+  covers_zeros : {z | z ∈ U ∧ f z = 0} =
+    ⋃ n, Set.range (fun j : Fin (cell n).K => (cell n).zero j)
+  zero_set_countable : {z | z ∈ U ∧ f z = 0}.Countable
+  no_interior_accumulation : ∀ z ∈ U, z ∉ closure ({w | w ∈ U ∧ f w = 0} \ {z})
+
+noncomputable def HolomorphicZeroCellData.getData {f : ℂ → ℂ} {U : Set ℂ} {n : ℕ}
+    (D : HolomorphicZeroCellData f U n) : GETFiniteDiscreteSectorData D.K where
+  nodes := D.zero
+  multiplicities := fun j => D.multiplicity j
+  nodes_injective := D.zero_injective
+  multiplicities_positive := D.multiplicity_positive
+
+structure ZeroCellGETBridge {f : ℂ → ℂ} {U : Set ℂ} {n : ℕ}
+    (D : HolomorphicZeroCellData f U n) where
+  finiteDiscreteData : GETFiniteDiscreteSectorData D.K
+  data_eq : finiteDiscreteData = D.getData
+  hankelInverseData : HankelInverseData D.K
+  hankel_nodes_eq : hankelInverseData.nodes = finiteDiscreteData.nodes
+  hankel_weights_eq : hankelInverseData.weights = fun j => (finiteDiscreteData.multiplicities j : ℂ)
+  companion : Matrix (Fin D.K) (Fin D.K) ℂ
+  companion_eq : companion = finiteDiscreteData.reconstruction
+  companion_hankel_formula : companion =
+    hankelInverseData.inverseCandidate *
+      hankel1 D.K finiteDiscreteData.nodes hankelInverseData.weights
+  characteristic_roots : spectrum ℂ companion = {z | z ∈ D.cell ∧ f z = 0}
+  characteristic_polynomial_roots : ∀ z, z ∈ D.cell ∧ f z = 0 ↔
+    (Polynomial.eval z (Matrix.charpoly companion) = 0)
+  moments_are_GET_moments : ∀ k, D.moment k =
+    ∑ j : Fin D.K, (finiteDiscreteData.multiplicities j : ℂ) *
+      finiteDiscreteData.nodes j ^ k
+
+structure ZeroGlobalGETBridge {f : ℂ → ℂ} {U : Set ℂ}
+    (E : CountableHolomorphicZeroExhaustion f U) where
+  continuousInput : GETGlobalInput ℕ
+  discreteData : GETFiniteDiscreteSectorData 0
+  discrete_spectrum_eq : continuousInput.discreteSpectrum = discreteData.spectrum
+  global_zero_set_eq : {z | z ∈ U ∧ f z = 0} = ⋃ n,
+    Set.range (fun j : Fin (E.cell n).K => (E.cell n).zero j)
+  global_spectrum_glueing : Prop
+  resolvent_glueing : Prop
+  no_spurious_accumulation : ∀ z ∈ U,
+    z ∉ closure ({w | w ∈ U ∧ f w = 0} \ {z})
+
+structure ZeroBlockSpectralModel {f : ℂ → ℂ} {U : Set ℂ} {n : ℕ}
+    (D : HolomorphicZeroCellData f U n) where
+  dimension : ℕ
+  H : Type*
+  [instAdd : AddCommGroup H]
+  [instModule : Module ℂ H]
+  [instFinite : Module.Finite ℂ H]
+  operator : H →ₗ[ℂ] H
+  adjointOperator : H →ₗ[ℂ] H
+  projector : Fin D.K → H →ₗ[ℂ] H
+  projector_orthogonal : Prop
+  projector_self_adjoint : Prop
+  projector_rank_eq_multiplicity : ∀ j, Module.finrank ℂ
+    (LinearMap.range (projector j)) = (D.multiplicity j).toNat
+  projector_resolution : ∀ x, ∑ j : Fin D.K, projector j x = x
+  spectral_decomposition : ∀ x, operator x = ∑ j : Fin D.K, D.zero j • projector j x
+  adjoint_decomposition : ∀ x, adjointOperator x =
+    ∑ j : Fin D.K, star (D.zero j) • projector j x
+  lagrange_projector_formula : ∀ _ : Fin D.K, Prop
+  companion_hankel_similarity : Prop
+  normal : Prop
+  block_resolvent_and_spectrum : Prop
+  uniform_boundedness_on_compacta : Prop
+  unboundedness_condition : Prop
+  countable_direct_sum_model : Prop
+  global_resolvent_glueing : Prop
+  global_point_spectrum : Prop
+  closure_of_cell_zeros_is_global_zero_set : Prop
+
+attribute [instance] ZeroBlockSpectralModel.instAdd
+attribute [instance] ZeroBlockSpectralModel.instModule
+attribute [instance] ZeroBlockSpectralModel.instFinite
+
+noncomputable def mixedPolynomialEvaluation {n : ℕ} (Q : ℕ × ℕ →₀ ℂ)
+    (X Y : Matrix (Fin n) (Fin n) ℂ) : Matrix (Fin n) (Fin n) ℂ :=
+  ∑ e ∈ Q.support, Q e • (X ^ e.1 * Y ^ e.2)
+
+noncomputable def complexMixedPolynomialEvaluation (Q : ℕ × ℕ →₀ ℂ) (z : ℂ) : ℂ :=
+  ∑ e ∈ Q.support, Q e * z ^ e.1 * star z ^ e.2
+
+noncomputable def elementaryOperatorTensor {H : Type*} [AddCommGroup H] [Module ℂ H]
+    (P : H →ₗ[ℂ] H) : TensorProduct ℂ (H →ₗ[ℂ] H) (H →ₗ[ℂ] H) :=
+  TensorProduct.tmul ℂ P P
+
+def criticalLineValue (z : ℂ) : ℂ := z + star z - 1
+
+def realAxisValue (z : ℂ) : ℂ := z - star z
+
+def unitCircleValue (z : ℂ) : ℂ := z * star z - 1
+
+def OnCriticalLine (z : ℂ) : Prop := z.re = (1 / 2 : ℝ)
+
+def OnRealAxis (z : ℂ) : Prop := z.im = 0
+
+def OnUnitCircle (z : ℂ) : Prop := ‖z‖ = 1
+
+structure ElementarySpectralTensor (H : Type*) [AddCommGroup H] [Module ℂ H] where
+  tensor : TensorProduct ℂ (H →ₗ[ℂ] H) (H →ₗ[ℂ] H)
+  projector : H →ₗ[ℂ] H
+  normalized : Prop
+  tracePairing : (H →ₗ[ℂ] H) → ℂ
+  eigenvalue : ℂ
+  normalized_trace_eigenvalue : Prop
+  trace_tensor_contraction : Prop
+  moments : ∀ (R Rstar : H →ₗ[ℂ] H) (p q : ℕ),
+    tracePairing (R ^ p * Rstar ^ q * projector) = eigenvalue ^ p * star eigenvalue ^ q
+  extracts_eigenvalue : ∀ (_ _ : H →ₗ[ℂ] H), ℂ
+
+noncomputable def tensorPolynomialContraction {H : Type*} [AddCommGroup H] [Module ℂ H]
+    (Q : ℕ × ℕ →₀ ℂ) (T : ElementarySpectralTensor H) : ℂ :=
+  complexMixedPolynomialEvaluation Q T.eigenvalue
+
+def TensorialValueClass {H : Type*} [AddCommGroup H] [Module ℂ H]
+    (Q : ℕ × ℕ →₀ ℂ) (c : ℂ) (T : ElementarySpectralTensor H) : Prop :=
+  tensorPolynomialContraction Q T = c
+
+
+def TensorialEquivalence {H : Type*} [AddCommGroup H] [Module ℂ H]
+    (Q : ℕ × ℕ →₀ ℂ) (T T' : ElementarySpectralTensor H) : Prop :=
+  tensorPolynomialContraction Q T = tensorPolynomialContraction Q T'
+
+structure ZeroTensorPolynomialData {f : ℂ → ℂ} {U : Set ℂ} {n : ℕ}
+    (D : HolomorphicZeroCellData f U n) (M : ZeroBlockSpectralModel D)
+    (Q : ℕ × ℕ →₀ ℂ) where
+  tensor : Fin D.K → ElementarySpectralTensor M.H
+  tensor_root_value : ∀ j, (tensor j).eigenvalue = D.zero j
+  tensor_direct_extraction : ∀ j,
+    (tensor j).extracts_eigenvalue M.operator M.adjointOperator = D.zero j
+  tensor_root_moments : ∀ j p q,
+    (tensor j).tracePairing (M.operator ^ p * M.adjointOperator ^ q * (tensor j).projector) =
+      D.zero j ^ p * star (D.zero j) ^ q
+  tensor_moment_value : ∀ j p q,
+    (tensor j).tracePairing (M.operator ^ p * M.adjointOperator ^ q) =
+      D.zero j ^ p * star (D.zero j) ^ q
+  projector_lagrange_or_hankel_formula : Prop
+  tensor_contraction_eq_scalar : ∀ j,
+    tensorPolynomialContraction Q (tensor j) =
+      complexMixedPolynomialEvaluation Q (D.zero j)
+  operator_evaluation : Matrix (Fin M.dimension) (Fin M.dimension) ℂ
+  operator_spectral_evaluation : Prop
+  operator_evaluation_is_Q_of_R_Rstar : Prop
+  resolvent_and_spectrum_glueing : Prop
+  compact_uniform_bound_criterion : Prop
+  zero_operator_iff_all_roots : (operator_evaluation = 0) ↔
+    ∀ j, complexMixedPolynomialEvaluation Q (D.zero j) = 0
+  zero_operator_iff_tensor_kernel : (operator_evaluation = 0) ↔
+    ∀ j, tensorPolynomialContraction Q (tensor j) = 0
+  scalar_class_c : ℂ
+  tensor_equivalence_class : ∀ j k,
+    TensorialEquivalence Q (tensor j) (tensor k) ↔
+      complexMixedPolynomialEvaluation Q (D.zero j) =
+        complexMixedPolynomialEvaluation Q (D.zero k)
+
+noncomputable def criticalLinePolynomial : ℕ × ℕ →₀ ℂ :=
+  Finsupp.single (1, 0) 1 + Finsupp.single (0, 1) 1
+
+noncomputable def criticalLineZeroPolynomial : ℕ × ℕ →₀ ℂ :=
+  criticalLinePolynomial - Finsupp.single (0, 0) 1
+
+noncomputable def realAxisPolynomial : ℕ × ℕ →₀ ℂ :=
+  Finsupp.single (1, 0) 1 - Finsupp.single (0, 1) 1
+
+noncomputable def unitCirclePolynomial : ℕ × ℕ →₀ ℂ :=
+  Finsupp.single (1, 1) 1
+
+noncomputable def unitCircleZeroPolynomial : ℕ × ℕ →₀ ℂ :=
+  unitCirclePolynomial - Finsupp.single (0, 0) 1
+
+def PolynomialZeroFamily (Q : ℕ × ℕ →₀ ℂ) (c : ℂ) (S : Set ℂ) : Prop :=
+  ∀ z, z ∈ S → complexMixedPolynomialEvaluation Q z = c
+
+def TensorEquivalenceClass {H : Type*} [AddCommGroup H] [Module ℂ H]
+    (Q : ℕ × ℕ →₀ ℂ) (T : ElementarySpectralTensor H) :
+    Set (ElementarySpectralTensor H) :=
+  {T' | TensorialEquivalence Q T T'}
+
+
+
+structure CountableZeroOperatorModel {f : ℂ → ℂ} {U : Set ℂ}
+    (E : CountableHolomorphicZeroExhaustion f U) where
+  block : ∀ n, ZeroBlockSpectralModel (E.cell n)
+  globalDomain : Set (∀ n, (block n).H)
+  globalOperator : (∀ n, (block n).H) →ₗ[ℂ] (∀ n, (block n).H)
+  direct_sum_domain : Prop
+  direct_sum_operator : Prop
+  resolvent_at : ℂ → Prop
+  resolvent_componentwise : Prop
+  point_spectrum_eq_zero_union : Prop
+  full_spectrum_eq_closure_zero_union : Prop
+  bounded_on_compact_subsets_of_U : Prop
+  unbounded_global_blocks_condition : Prop
+  no_spurious_interior_accumulation : Prop
+
+structure GeometricZeroClassification (Q : ℕ × ℕ →₀ ℂ) (c : ℂ) where
+  root_criterion : Prop
+  block_operator_criterion : Prop
+  tensor_equivalence_criterion : Prop
+
 end BigEqTheoremDef
