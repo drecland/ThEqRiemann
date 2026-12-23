@@ -394,4 +394,64 @@ structure GlobalOperatorGETData (I : Type*) (d : ℕ) where
   globalSpectrum : Set ℂ
   spectrum_decomposition : globalSpectrum = discreteSpectrum ∪ backgroundSpectrum
 
+
+
+open MeasureTheory
+
+def essentialRangeSpectrum {I : Type*} [MeasurableSpace I]
+    (ν : Measure I) (fiberSpectrum : I → Set ℂ) : Set ℂ :=
+  {z | ∀ N : Set I, MeasurableSet N → ν N = 0 →
+    z ∈ closure (⋃ s ∈ Nᶜ, fiberSpectrum s)}
+
+structure FiniteDiscreteGETData (K : ℕ) where
+  nodes : Fin K → ℂ
+  multiplicities : Fin K → ℤ
+  nodes_injective : Function.Injective nodes
+  multiplicities_positive : ∀ j, 0 < multiplicities j
+
+noncomputable def FiniteDiscreteGETData.hankel0 {K : ℕ} (D : FiniteDiscreteGETData K) :
+    Matrix (Fin K) (Fin K) ℂ :=
+  DefinitionsThEq.hankel0 D.nodes D.multiplicities
+
+noncomputable def FiniteDiscreteGETData.hankel1 {K : ℕ} (D : FiniteDiscreteGETData K) :
+    Matrix (Fin K) (Fin K) ℂ :=
+  DefinitionsThEq.hankel1 D.nodes D.multiplicities
+
+noncomputable def FiniteDiscreteGETData.reconstruction {K : ℕ} (D : FiniteDiscreteGETData K) :
+    Matrix (Fin K) (Fin K) ℂ := D.hankel0⁻¹ * D.hankel1
+
+def FiniteDiscreteGETData.spectrum {K : ℕ} (D : FiniteDiscreteGETData K) : Set ℂ :=
+  Set.range D.nodes
+
+structure GlobalGETAnalyticInput (I : Type*) [MeasurableSpace I] where
+  measure : Measure I
+  fiberSpectrum : I → Set ℂ
+  reducedFiberSpectrum : I → Set ℂ
+  reducedContinuousSpectrum : Set ℂ
+  continuousSpectrum : Set ℂ
+  discreteSpectrum : Set ℂ
+  operatorSpectrum : Set ℂ
+  omega : Set ℂ
+  globalSpectrum : Set ℂ
+  continuousMultiplicity : I → ℕ
+  fiberSpectrum_measurable : ∀ z, MeasurableSet {s | z ∈ fiberSpectrum s}
+  fiberwise_equality : ∀ᵐ s ∂measure, reducedFiberSpectrum s = fiberSpectrum s
+  reduced_direct_integral_spectrum :
+    reducedContinuousSpectrum = essentialRangeSpectrum measure reducedFiberSpectrum
+  original_direct_integral_spectrum :
+    continuousSpectrum = essentialRangeSpectrum measure fiberSpectrum
+  direct_integral_spectrum_equality :
+    reducedContinuousSpectrum = continuousSpectrum
+  special_compact_segment_case : Prop
+  special_case_union : special_compact_segment_case →
+    reducedContinuousSpectrum = ⋃ s : I, reducedFiberSpectrum s
+  global_spectrum_split : globalSpectrum = discreteSpectrum ∪ continuousSpectrum
+  global_spectrum_in_omega : globalSpectrum = operatorSpectrum ∩ omega
+  finiteDimensionalRealization : Prop
+  get_finite_dimensional_iff :
+    finiteDimensionalRealization ↔ ((∫ s, (continuousMultiplicity s : ℝ) ∂measure = 0) ∨
+      (∃ A : Finset I,
+        (∀ᵐ s ∂measure, s ∉ A → continuousMultiplicity s = 0) ∧
+        (∀ s, s ∈ A → measure {s} ≠ 0)))
+
 end BigEqTheoremDef
