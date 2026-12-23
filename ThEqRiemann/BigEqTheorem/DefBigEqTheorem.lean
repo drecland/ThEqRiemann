@@ -307,4 +307,145 @@ structure VerificationScopeData (K : ℕ) where
     ∀ D : MeromorphicResidueData,
       D.boundaryIntegral = 2 * (Real.pi : ℂ) * Complex.I * D.residueSum
 
+
+structure LocalAtlasGluingData (U : Set ℂ) (A : Type*) where
+  patch : A → Set ℂ
+  patch_open : ∀ a, IsOpen (patch a)
+  cover : ⋃ a, patch a = U
+  localValue : A → ℂ → ℂ
+  localRegularity : A → Prop
+  globalValue : ℂ → ℂ
+  agreement : ∀ a b z, z ∈ patch a → z ∈ patch b → localValue a z = localValue b z
+  restriction : ∀ a z, z ∈ patch a → globalValue z = localValue a z
+  globalRegularity : Prop
+
+structure CoveringProperties (U : Set ℂ) (K : Set ℂ) (A : Type*) where
+  patch : A → Set ℂ
+  cover : U ⊆ ⋃ a, patch a
+  countableSubcover : ∃ s : Set A, s.Countable ∧ U ⊆ ⋃ a ∈ s, patch a
+  compactFiniteSubcover : IsCompact K → (K ⊆ U) → ∃ s : Finset A, K ⊆ ⋃ a ∈ (s : Set A), patch a
+  smoothPartitionOfUnity : Prop
+
+structure CousinGluingData (A : Type*) [Fintype A] where
+  localValue : A → ℂ → ℂ
+  localWeight : A → ℂ → ℂ
+  localAntiholomorphicDerivative : A → ℂ → ℂ
+  globalValue : ℂ → ℂ
+  partitionLocallyFinite : Prop
+  partitionSumOne : Prop
+  partitionDerivativeSumZero : Prop
+  productRuleIdentity : ∀ z, globalValue z =
+    ∑ a ∈ (Finset.univ : Finset A), localWeight a z * localValue a z
+  derivativeIdentity : Prop
+  holomorphicLocalValues : Prop
+  cocycleCondition : Prop
+  meromorphicGluingObstructionResolved : Prop
+
+structure InterpolationConstraintData (N : ℕ) where
+  node : Fin N → ℂ
+  prescribedValue : Fin N → ℂ
+  globalFunction : ℂ → ℂ
+  interpolates : ∀ j, globalFunction (node j) = prescribedValue j
+  cellDecompositionAndTraceControl : Prop
+
+structure CauchyGreenPotentialData where
+  domain : Set ℂ
+  source : ℂ → ℂ
+  potential : ℂ → ℂ
+  sourceIntegrable : Prop
+  potentialDefined : Prop
+  distributionalCauchyGreenIdentity : Prop
+  target : ℂ → ℂ
+  homogeneousPart : ℂ → ℂ
+  particularPart : ℂ → ℂ
+  decomposition : ∀ z, z ∈ domain → target z = homogeneousPart z + particularPart z
+  homogeneousAntiholomorphicDerivativeZero : Prop
+  meromorphicContinuationHypotheses : Prop
+
+structure BoundaryAreaMomentData where
+  order : ℕ
+  boundaryMoment : ℂ
+  areaMoment : ℂ
+  boundaryAreaIdentity : boundaryMoment = areaMoment
+  additiveDecomposition : Prop
+  homogeneousHolomorphicNearClosure : Prop
+  homogeneousMomentZero : Prop
+  meromorphicPoleSet : Finset ℂ
+  meromorphicResidueFormula : Prop
+
+structure PuncturedMomentData where
+  order : ℕ
+  boundaryMoment : ℂ
+  areaMoment : ℂ
+  poleSet : Finset ℂ
+  residueContribution : ℂ
+  areaPlusResiduesIdentity : boundaryMoment = areaMoment + residueContribution
+  sourceIntegrableOffPoles : Prop
+  noPoleOnBoundary : Prop
+
+structure CellInterfaceMomentData (M : ℕ) where
+  order : ℕ
+  outerBoundaryMoment : ℂ
+  cellAreaMoments : Fin M → ℂ
+  interfaceContributions : ℂ
+  cellFormula : outerBoundaryMoment = (∑ m, cellAreaMoments m) - interfaceContributions
+  interiorsDisjoint : Prop
+  tracesAgreeImpliesNoInterfaceTerm : Prop
+
+structure CompatibleLocalAtlas (A : Type*) where
+  domain : Set ℂ
+  patch : A → Set ℂ
+  cover : domain ⊆ ⋃ a, patch a
+  localValue : A → ℂ → ℂ
+  agreement : ∀ a b z, z ∈ patch a → z ∈ patch b → localValue a z = localValue b z
+
+open Classical in
+noncomputable def gluedLocalValue {A : Type*} (D : CompatibleLocalAtlas A) : ℂ → ℂ :=
+  fun z => if hz : z ∈ D.domain then
+    D.localValue (Classical.choose (Set.mem_iUnion.mp (D.cover hz))) z else 0
+
+theorem gluedLocalValue_eq_local {A : Type*} (D : CompatibleLocalAtlas A)
+    {a : A} {z : ℂ} (hz : z ∈ D.domain) (ha : z ∈ D.patch a) :
+    gluedLocalValue D z = D.localValue a z := by
+  have hex : ∃ b, z ∈ D.patch b := Set.mem_iUnion.mp (D.cover hz)
+  have hchosen : z ∈ D.patch (Classical.choose hex) := Classical.choose_spec hex
+  have hagree := D.agreement (Classical.choose hex) a z hchosen ha
+  rw [gluedLocalValue, dite_eq_left hz]
+  exact hagree
+
+theorem gluedLocalValue_unique {A : Type*} (D : CompatibleLocalAtlas A)
+    (g : ℂ → ℂ) (hg : ∀ a z, z ∈ D.patch a → g z = D.localValue a z) :
+    ∀ z, z ∈ D.domain → gluedLocalValue D z = g z := by
+  intro z hz
+  have hex : ∃ a, z ∈ D.patch a := Set.mem_iUnion.mp (D.cover hz)
+  obtain ⟨a, ha⟩ := hex
+  calc
+    gluedLocalValue D z = D.localValue a z := gluedLocalValue_eq_local D hz ha
+    _ = g z := (hg a z ha).symm
+
+structure FinitePartitionBlend (A : Type*) [Fintype A] where
+  patch : A → Set ℂ
+  weight : A → ℂ → ℂ
+  localValue : A → ℂ → ℂ
+  weights_sum_one : ∀ z, (∑ a, weight a z) = 1
+
+noncomputable def partitionBlend {A : Type*} [Fintype A]
+    (D : FinitePartitionBlend A) : ℂ → ℂ :=
+  fun z => ∑ a, D.weight a z * D.localValue a z
+
+theorem partitionBlend_interpolates {A : Type*} [Fintype A]
+    (D : FinitePartitionBlend A) (z y : ℂ)
+    (hlocal : ∀ a, D.weight a z ≠ 0 → D.localValue a z = y) :
+    partitionBlend D z = y := by
+  unfold partitionBlend
+  calc
+    (∑ a, D.weight a z * D.localValue a z) = ∑ a, D.weight a z * y := by
+      apply Finset.sum_congr rfl
+      intro a ha
+      by_cases hw : D.weight a z = 0
+      · simp [hw]
+      · rw [hlocal a hw]
+    _ = (∑ a, D.weight a z) * y := by rw [Finset.sum_mul]
+    _ = y := by rw [D.weights_sum_one z, one_mul]
+
 end BigEqTheoremDef
