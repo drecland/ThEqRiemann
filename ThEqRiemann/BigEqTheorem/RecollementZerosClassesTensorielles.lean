@@ -1,5 +1,6 @@
 import Mathlib
 import ThEqRiemann.BigEqTheorem.DefBigEqTheorem
+import ThEqRiemann.BigEqTheorem.PreuvesZerosClassesTensorielles
 import ThEqRiemann.BigEqTheorem.BigEqTheorem
 import ThEqRiemann.BigEqTheorem.HankelFonctionnelTenseurs
 import ThEqRiemann.BigEqTheorem.PreuvesDefBigEqTheorem
