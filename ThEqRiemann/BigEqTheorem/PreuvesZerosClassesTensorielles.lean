@@ -247,4 +247,92 @@ theorem zeroTensor_equivalence_iff_scalar {f : ℂ → ℂ} {U : Set ℂ} {n : �
         complexMixedPolynomialEvaluation Q (D.zero k) :=
   T.tensor_equivalence_class j k
 
+/-! ### Concrete mixed-polynomial evaluations -/
+
+lemma complexMixedPolynomialEvaluation_add (Q₁ Q₂ : ℕ × ℕ →₀ ℂ) (z : ℂ) :
+    complexMixedPolynomialEvaluation (Q₁ + Q₂) z =
+      complexMixedPolynomialEvaluation Q₁ z + complexMixedPolynomialEvaluation Q₂ z := by
+  change (Q₁ + Q₂).sum (fun e c => c * z ^ e.1 * star z ^ e.2) =
+    Q₁.sum (fun e c => c * z ^ e.1 * star z ^ e.2) +
+    Q₂.sum (fun e c => c * z ^ e.1 * star z ^ e.2)
+  rw [Finsupp.sum_add_index']
+  · intro _; simp
+  · intro _ _ _; ring
+
+lemma complexMixedPolynomialEvaluation_sub (Q₁ Q₂ : ℕ × ℕ →₀ ℂ) (z : ℂ) :
+    complexMixedPolynomialEvaluation (Q₁ - Q₂) z =
+      complexMixedPolynomialEvaluation Q₁ z - complexMixedPolynomialEvaluation Q₂ z := by
+  change (Q₁ - Q₂).sum (fun e c => c * z ^ e.1 * star z ^ e.2) =
+    Q₁.sum (fun e c => c * z ^ e.1 * star z ^ e.2) -
+    Q₂.sum (fun e c => c * z ^ e.1 * star z ^ e.2)
+  rw [Finsupp.sum_sub_index]
+  intros; ring
+
+lemma complexMixedPolynomialEvaluation_single (e : ℕ × ℕ) (c z : ℂ) :
+    complexMixedPolynomialEvaluation (Finsupp.single e c) z = c * z ^ e.1 * star z ^ e.2 := by
+  change (Finsupp.single e c).sum (fun e' c' => c' * z ^ e'.1 * star z ^ e'.2) =
+    c * z ^ e.1 * star z ^ e.2
+  rw [Finsupp.sum_single_index]
+  simp
+
+theorem complexMixedPolynomialEvaluation_realAxis (z : ℂ) :
+    complexMixedPolynomialEvaluation realAxisPolynomial z = z - star z := by
+  rw [realAxisPolynomial, complexMixedPolynomialEvaluation_sub,
+    complexMixedPolynomialEvaluation_single, complexMixedPolynomialEvaluation_single]
+  simp
+
+theorem complexMixedPolynomialEvaluation_criticalLine (z : ℂ) :
+    complexMixedPolynomialEvaluation criticalLineZeroPolynomial z = z + star z - 1 := by
+  rw [criticalLineZeroPolynomial, criticalLinePolynomial,
+    complexMixedPolynomialEvaluation_sub, complexMixedPolynomialEvaluation_add,
+    complexMixedPolynomialEvaluation_single, complexMixedPolynomialEvaluation_single,
+    complexMixedPolynomialEvaluation_single]
+  simp
+
+theorem complexMixedPolynomialEvaluation_unitCircle (z : ℂ) :
+    complexMixedPolynomialEvaluation unitCircleZeroPolynomial z = z * star z - 1 := by
+  rw [unitCircleZeroPolynomial, unitCirclePolynomial,
+    complexMixedPolynomialEvaluation_sub,
+    complexMixedPolynomialEvaluation_single, complexMixedPolynomialEvaluation_single]
+  simp
+
+theorem realAxisPolynomial_zero_iff (z : ℂ) :
+    complexMixedPolynomialEvaluation realAxisPolynomial z = 0 ↔ z.im = 0 := by
+  rw [complexMixedPolynomialEvaluation_realAxis]
+  constructor
+  · intro h
+    have hre := congrArg Complex.im h
+    simpa using hre
+  · intro h
+    apply Complex.ext <;> simp [Complex.sub_re, Complex.sub_im, h]
+
+theorem criticalLinePolynomial_zero_iff (z : ℂ) :
+    complexMixedPolynomialEvaluation criticalLineZeroPolynomial z = 0 ↔ z.re = (1 / 2 : ℝ) := by
+  rw [complexMixedPolynomialEvaluation_criticalLine]
+  constructor
+  · intro h
+    have hre := congrArg Complex.re h
+    simp at hre
+    linarith
+  · intro h
+    apply Complex.ext <;> simp [Complex.add_re, Complex.add_im, Complex.sub_re,
+      Complex.sub_im, h]
+    norm_num
+
+theorem unitCirclePolynomial_zero_iff (z : ℂ) :
+    complexMixedPolynomialEvaluation unitCircleZeroPolynomial z = 0 ↔ Complex.normSq z = 1 := by
+  rw [complexMixedPolynomialEvaluation_unitCircle, sub_eq_zero, Complex.star_def,
+    Complex.mul_conj, ← Complex.ofReal_one, Complex.ofReal_inj]
+
+/-! ### Direct spectral identities for the block data -/
+
+theorem zeroBlock_normality {f : ℂ → ℂ} {U : Set ℂ} {n : ℕ}
+    {D : HolomorphicZeroCellData f U n} (M : ZeroBlockSpectralModel D) :
+    M.operator ∘ₗ M.adjointOperator = M.adjointOperator ∘ₗ M.operator := M.normal
+
+theorem zeroBlock_projector_orthogonal {f : ℂ → ℂ} {U : Set ℂ} {n : ℕ}
+    {D : HolomorphicZeroCellData f U n} (M : ZeroBlockSpectralModel D)
+    (i j : Fin D.K) (hij : i ≠ j) : M.projector i ∘ₗ M.projector j = 0 :=
+  M.projector_orthogonal i j hij
+
 end PreuvesZerosClassesTensorielles

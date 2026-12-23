@@ -5,6 +5,7 @@ import ThEqRiemann.BigEqTheorem.BigEqTheorem
 import ThEqRiemann.BigEqTheorem.HankelFonctionnelTenseurs
 import ThEqRiemann.BigEqTheorem.PreuvesDefBigEqTheorem
 import ThEqRiemann.BigEqTheorem.AnalyseComplexeResidus
+import ThEqRiemann.BigEqTheorem.ResolutionIntegreePompeiuDunford
 
 /-! ... -/
 namespace RecollementZerosClassesTensorielles
@@ -92,22 +93,46 @@ theorem global_glueing_certificate {f : ℂ → ℂ} {U : Set ℂ}
 theorem critical_line_condition {f : ℂ → ℂ} {U : Set ℂ} {n : ℕ}
     (D : HolomorphicZeroCellData f U n) (M : ZeroBlockSpectralModel D)
     (T : ZeroTensorPolynomialData D M criticalLineZeroPolynomial) :
-    T.operator_evaluation = 0 ↔
-      ∀ j, complexMixedPolynomialEvaluation criticalLineZeroPolynomial (D.zero j) = 0 := by
-  exact T.zero_operator_iff_all_roots
+    T.operator_evaluation = 0 ↔ ∀ j, (D.zero j).re = (1 / 2 : ℝ) := by
+  rw [T.zero_operator_iff_all_roots]
+  simp only [PreuvesZerosClassesTensorielles.criticalLinePolynomial_zero_iff]
 
 theorem real_axis_condition {f : ℂ → ℂ} {U : Set ℂ} {n : ℕ}
     (D : HolomorphicZeroCellData f U n) (M : ZeroBlockSpectralModel D)
     (T : ZeroTensorPolynomialData D M realAxisPolynomial) :
-    T.operator_evaluation = 0 ↔
-      ∀ j, complexMixedPolynomialEvaluation realAxisPolynomial (D.zero j) = 0 := by
-  exact T.zero_operator_iff_all_roots
+    T.operator_evaluation = 0 ↔ ∀ j, (D.zero j).im = 0 := by
+  rw [T.zero_operator_iff_all_roots]
+  simp only [PreuvesZerosClassesTensorielles.realAxisPolynomial_zero_iff]
 
 theorem unit_circle_condition {f : ℂ → ℂ} {U : Set ℂ} {n : ℕ}
     (D : HolomorphicZeroCellData f U n) (M : ZeroBlockSpectralModel D)
     (T : ZeroTensorPolynomialData D M unitCircleZeroPolynomial) :
-    T.operator_evaluation = 0 ↔
-      ∀ j, complexMixedPolynomialEvaluation unitCircleZeroPolynomial (D.zero j) = 0 := by
-  exact T.zero_operator_iff_all_roots
+    T.operator_evaluation = 0 ↔ ∀ j, Complex.normSq (D.zero j) = 1 := by
+  rw [T.zero_operator_iff_all_roots]
+  simp only [PreuvesZerosClassesTensorielles.unitCirclePolynomial_zero_iff]
+
+theorem real_axis_tensor_kernel_iff {f : ℂ → ℂ} {U : Set ℂ} {n : ℕ}
+    (D : HolomorphicZeroCellData f U n) (M : ZeroBlockSpectralModel D)
+    (T : ZeroTensorPolynomialData D M realAxisPolynomial) :
+    (∀ j, tensorPolynomialContraction realAxisPolynomial (T.tensor j) = 0) ↔
+      ∀ j, (D.zero j).im = 0 := by
+  simp only [T.tensor_contraction_eq_scalar,
+    PreuvesZerosClassesTensorielles.realAxisPolynomial_zero_iff]
+
+theorem critical_line_tensor_kernel_iff {f : ℂ → ℂ} {U : Set ℂ} {n : ℕ}
+    (D : HolomorphicZeroCellData f U n) (M : ZeroBlockSpectralModel D)
+    (T : ZeroTensorPolynomialData D M criticalLineZeroPolynomial) :
+    (∀ j, tensorPolynomialContraction criticalLineZeroPolynomial (T.tensor j) = 0) ↔
+      ∀ j, (D.zero j).re = (1 / 2 : ℝ) := by
+  simp only [T.tensor_contraction_eq_scalar,
+    PreuvesZerosClassesTensorielles.criticalLinePolynomial_zero_iff]
+
+theorem unit_circle_tensor_kernel_iff {f : ℂ → ℂ} {U : Set ℂ} {n : ℕ}
+    (D : HolomorphicZeroCellData f U n) (M : ZeroBlockSpectralModel D)
+    (T : ZeroTensorPolynomialData D M unitCircleZeroPolynomial) :
+    (∀ j, tensorPolynomialContraction unitCircleZeroPolynomial (T.tensor j) = 0) ↔
+      ∀ j, Complex.normSq (D.zero j) = 1 := by
+  simp only [T.tensor_contraction_eq_scalar,
+    PreuvesZerosClassesTensorielles.unitCirclePolynomial_zero_iff]
 
 end RecollementZerosClassesTensorielles

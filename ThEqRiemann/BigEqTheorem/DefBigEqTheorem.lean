@@ -536,8 +536,10 @@ structure ZeroGlobalGETBridge {f : ℂ → ℂ} {U : Set ℂ}
   discrete_spectrum_eq : continuousInput.discreteSpectrum = discreteData.spectrum
   global_zero_set_eq : {z | z ∈ U ∧ f z = 0} = ⋃ n,
     Set.range (fun j : Fin (E.cell n).K => (E.cell n).zero j)
-  global_spectrum_glueing : Prop
-  resolvent_glueing : Prop
+  global_spectrum_glueing : continuousInput.globalSpectrum =
+    continuousInput.discreteSpectrum ∪ continuousInput.continuousSpectrum
+  resolvent_glueing : ∀ z, z ∉ continuousInput.operatorSpectrum →
+    z ∉ continuousInput.omega → z ∉ continuousInput.globalSpectrum
   no_spurious_accumulation : ∀ z ∈ U,
     z ∉ closure ({w | w ∈ U ∧ f w = 0} \ {z})
 
@@ -551,7 +553,8 @@ structure ZeroBlockSpectralModel {f : ℂ → ℂ} {U : Set ℂ} {n : ℕ}
   operator : H →ₗ[ℂ] H
   adjointOperator : H →ₗ[ℂ] H
   projector : Fin D.K → H →ₗ[ℂ] H
-  projector_orthogonal : Prop
+  projector_orthogonal : ∀ i j, i ≠ j → projector i ∘ₗ projector j = 0
+  projector_idempotent : ∀ j, projector j ∘ₗ projector j = projector j
   projector_self_adjoint : Prop
   projector_rank_eq_multiplicity : ∀ j, Module.finrank ℂ
     (LinearMap.range (projector j)) = (D.multiplicity j).toNat
@@ -559,20 +562,24 @@ structure ZeroBlockSpectralModel {f : ℂ → ℂ} {U : Set ℂ} {n : ℕ}
   spectral_decomposition : ∀ x, operator x = ∑ j : Fin D.K, D.zero j • projector j x
   adjoint_decomposition : ∀ x, adjointOperator x =
     ∑ j : Fin D.K, star (D.zero j) • projector j x
-  lagrange_projector_formula : ∀ _ : Fin D.K, Prop
+  lagrange_projector_formula : ∀ (_ : Fin D.K), Prop
   companion_hankel_similarity : Prop
-  normal : Prop
-  block_resolvent_and_spectrum : Prop
+  normal : operator ∘ₗ adjointOperator = adjointOperator ∘ₗ operator
+  point_spectrum : Set ℂ
+  point_spectrum_eq_zeros : point_spectrum = Set.range D.zero
+  block_spectrum : Set ℂ
+  block_spectrum_eq_zeros : block_spectrum = Set.range D.zero
+  block_resolvent_and_spectrum : ∀ z : ℂ, (∀ j, z ≠ D.zero j) →
+    ∃ R : H →ₗ[ℂ] H,
+      (z • LinearMap.id - operator) ∘ₗ R = LinearMap.id ∧
+      R ∘ₗ (z • LinearMap.id - operator) = LinearMap.id ∧
+      R = ∑ j : Fin D.K, (z - D.zero j)⁻¹ • projector j
   uniform_boundedness_on_compacta : Prop
   unboundedness_condition : Prop
   countable_direct_sum_model : Prop
   global_resolvent_glueing : Prop
   global_point_spectrum : Prop
   closure_of_cell_zeros_is_global_zero_set : Prop
-
-attribute [instance] ZeroBlockSpectralModel.instAdd
-attribute [instance] ZeroBlockSpectralModel.instModule
-attribute [instance] ZeroBlockSpectralModel.instFinite
 
 noncomputable def mixedPolynomialEvaluation {n : ℕ} (Q : ℕ × ℕ →₀ ℂ)
     (X Y : Matrix (Fin n) (Fin n) ℂ) : Matrix (Fin n) (Fin n) ℂ :=
@@ -622,6 +629,10 @@ def TensorialEquivalence {H : Type*} [AddCommGroup H] [Module ℂ H]
     (Q : ℕ × ℕ →₀ ℂ) (T T' : ElementarySpectralTensor H) : Prop :=
   tensorPolynomialContraction Q T = tensorPolynomialContraction Q T'
 
+attribute [instance] ZeroBlockSpectralModel.instAdd
+  ZeroBlockSpectralModel.instModule
+  ZeroBlockSpectralModel.instFinite
+
 structure ZeroTensorPolynomialData {f : ℂ → ℂ} {U : Set ℂ} {n : ℕ}
     (D : HolomorphicZeroCellData f U n) (M : ZeroBlockSpectralModel D)
     (Q : ℕ × ℕ →₀ ℂ) where
@@ -631,7 +642,7 @@ structure ZeroTensorPolynomialData {f : ℂ → ℂ} {U : Set ℂ} {n : ℕ}
     (tensor j).extracts_eigenvalue M.operator M.adjointOperator = D.zero j
   tensor_root_moments : ∀ j p q,
     (tensor j).tracePairing (M.operator ^ p * M.adjointOperator ^ q * (tensor j).projector) =
-      D.zero j ^ p * star (D.zero j) ^ q
+      (tensor j).eigenvalue ^ p * star (tensor j).eigenvalue ^ q
   tensor_moment_value : ∀ j p q,
     (tensor j).tracePairing (M.operator ^ p * M.adjointOperator ^ q) =
       D.zero j ^ p * star (D.zero j) ^ q
@@ -654,6 +665,12 @@ structure ZeroTensorPolynomialData {f : ℂ → ℂ} {U : Set ℂ} {n : ℕ}
       complexMixedPolynomialEvaluation Q (D.zero j) =
         complexMixedPolynomialEvaluation Q (D.zero k)
 
+/-- The mixed polynomial z + conjugate z - 2σ vanishes on Re z = σ. -/
+noncomputable def criticalLinePolynomialAt (σ : ℝ) : ℕ × ℕ →₀ ℂ :=
+  Finsupp.single (1, 0) 1 + Finsupp.single (0, 1) 1 -
+    Finsupp.single (0, 0) (2 * (σ : ℂ))
+
+/-- The real-axis equation z - conjugate z = 0. -/
 noncomputable def criticalLinePolynomial : ℕ × ℕ →₀ ℂ :=
   Finsupp.single (1, 0) 1 + Finsupp.single (0, 1) 1
 
@@ -669,6 +686,14 @@ noncomputable def unitCirclePolynomial : ℕ × ℕ →₀ ℂ :=
 noncomputable def unitCircleZeroPolynomial : ℕ × ℕ →₀ ℂ :=
   unitCirclePolynomial - Finsupp.single (0, 0) 1
 
+/-- The mixed polynomial z * conjugate z - 1 for the unit circle. -/
+noncomputable def unitCirclePolynomialEquation : ℕ × ℕ →₀ ℂ :=
+  unitCircleZeroPolynomial
+
+/-- A mixed polynomial defining the real axis. -/
+noncomputable def realAxisPolynomialEquation : ℕ × ℕ →₀ ℂ :=
+  realAxisPolynomial
+
 def PolynomialZeroFamily (Q : ℕ × ℕ →₀ ℂ) (c : ℂ) (S : Set ℂ) : Prop :=
   ∀ z, z ∈ S → complexMixedPolynomialEvaluation Q z = c
 
@@ -677,19 +702,22 @@ def TensorEquivalenceClass {H : Type*} [AddCommGroup H] [Module ℂ H]
     Set (ElementarySpectralTensor H) :=
   {T' | TensorialEquivalence Q T T'}
 
-
-
 structure CountableZeroOperatorModel {f : ℂ → ℂ} {U : Set ℂ}
     (E : CountableHolomorphicZeroExhaustion f U) where
   block : ∀ n, ZeroBlockSpectralModel (E.cell n)
   globalDomain : Set (∀ n, (block n).H)
   globalOperator : (∀ n, (block n).H) →ₗ[ℂ] (∀ n, (block n).H)
-  direct_sum_domain : Prop
-  direct_sum_operator : Prop
+  direct_sum_domain : ∀ x, x ∈ globalDomain ↔ {n | x n ≠ 0}.Finite
+  direct_sum_operator : ∀ x n, globalOperator x n = (block n).operator (x n)
   resolvent_at : ℂ → Prop
-  resolvent_componentwise : Prop
-  point_spectrum_eq_zero_union : Prop
-  full_spectrum_eq_closure_zero_union : Prop
+  resolvent_componentwise : ∀ z, resolvent_at z → ∀ x n,
+    (globalOperator x) n = (block n).operator (x n)
+  point_spectrum : Set ℂ
+  point_spectrum_eq_zero_union : point_spectrum =
+    ⋃ n, Set.range (fun j : Fin (E.cell n).K => (E.cell n).zero j)
+  operator_spectrum : Set ℂ
+  full_spectrum_eq_closure_zero_union : operator_spectrum =
+    closure (⋃ n, Set.range (fun j : Fin (E.cell n).K => (E.cell n).zero j))
   bounded_on_compact_subsets_of_U : Prop
   unbounded_global_blocks_condition : Prop
   no_spurious_interior_accumulation : Prop

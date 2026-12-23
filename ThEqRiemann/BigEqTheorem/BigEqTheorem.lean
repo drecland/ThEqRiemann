@@ -3,6 +3,7 @@ import ThEqRiemann.BigEqTheorem.DefBigEqTheorem
 import ThEqRiemann.EqTheorem.Vandermonde
 import ThEqRiemann.EqTheorem.EigenSpectrumHankel
 import ThEqRiemann.BigEqTheorem.PreuvesDefBigEqTheorem
+import ThEqRiemann.BigEqTheorem.ResolutionIntegreePompeiuDunford
 
 /-! ... -/
 namespace BigEqTheorem
@@ -96,5 +97,11 @@ theorem Big_Equationnary_global_Theorem {K : ℕ}
     | mk hf hr ho he hs hg ht hd =>
       refine ⟨hf, hr, ho, he, hs, ?_, ht, hd⟩
       rw [hg, hdiscrete]⟩
+
+/-- A finite spectral-sum consequence of the Pompeiu-Dunford resolution theorem. -/
+theorem finite_pompeiu_dunford_resolution {ι : Type*} [Fintype ι] [DecidableEq ι] {n : ℕ}
+    (D : ResolutionIntegreePompeiuDunford.PompeiuDunfordResolution ι n) :
+    D.integratedOperator = D.holomorphicOperator :=
+  ResolutionIntegreePompeiuDunford.integrated_eq_holomorphic D
 
 end BigEqTheorem
