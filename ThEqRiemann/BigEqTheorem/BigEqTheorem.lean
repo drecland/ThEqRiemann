@@ -85,7 +85,7 @@ theorem global_spectral_characterization {I : Type*} [MeasurableSpace I]
     D.special_case_union, ?_, D.global_spectrum_in_omega, D.get_finite_dimensional_iff⟩
   rw [D.global_spectrum_split, ← D.direct_integral_spectrum_equality]
 
-theorem grand_theoreme_equationnaire_global {K : ℕ}
+theorem Big_Equationnary_global_Theorem {K : ℕ}
     (Ddisc : FiniteDiscreteGETData K) {I : Type*} [MeasurableSpace I]
     (Dcont : GlobalGETAnalyticInput I)
     (hdiscrete : Dcont.discreteSpectrum = Ddisc.spectrum) :
