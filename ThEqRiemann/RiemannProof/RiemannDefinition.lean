@@ -732,15 +732,23 @@ noncomputable def mobiusPsiDeriv (a : ℂ) (u : ℝ) : ℝ :=
 noncomputable def mobiusPsi (a : ℂ) (ψ₀ : ℝ) (t : ℝ) : ℝ :=
   ψ₀ + ∫ u in (0 : ℝ)..t, mobiusPsiDeriv a u
 
+/-- The standard Jacobi-theta kernel,
+normalized for the shifted xi function. -/
+noncomputable def Jacobi_theta_kernel (u : ℝ) : ℝ :=
+  2 * ∑' n : ℕ,
+    (2 * Real.pi ^ 2 * ((n : ℝ) + 1) ^ 4 * Real.exp (9 / 2 * u)
+      - 3 * Real.pi * ((n : ℝ) + 1) ^ 2 * Real.exp (5 / 2 * u))
+      * Real.exp (-Real.pi * ((n : ℝ) + 1) ^ 2 * Real.exp (2 * u))
 
 
 -- Fourrier_Riemann, not in mathlib ---
-axiom exists_riemann_kernel :
+theorem exists_riemann_kernel :
     ∃ Phi : ℝ → ℝ, (∀ u ≥ 0, 0 < Phi u) ∧
       (∀ σ : ℝ, MeasureTheory.IntegrableOn
         (fun u : ℝ => Phi u * Real.cosh (σ * u)) (Set.Ioi (0 : ℝ))) ∧
       ∀ z : ℂ, xiDecale z = 2 * ∫ u in Set.Ioi (0 : ℝ),
-      (Phi u : ℂ) * Complex.cosh (z * (u : ℂ))
+      (Phi u : ℂ) * Complex.cosh (z * (u : ℂ)) := by
+  sorry
 
 
 ------------------------------------------------------------------------
