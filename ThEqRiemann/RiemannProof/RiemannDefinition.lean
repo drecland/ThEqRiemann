@@ -1,4 +1,5 @@
 import Mathlib
+import ThEqRiemann.RiemannProof.RiemannJacobiKernel
 
 /-! -/
 namespace RiemannDef
@@ -732,15 +733,7 @@ noncomputable def mobiusPsiDeriv (a : ℂ) (u : ℝ) : ℝ :=
 noncomputable def mobiusPsi (a : ℂ) (ψ₀ : ℝ) (t : ℝ) : ℝ :=
   ψ₀ + ∫ u in (0 : ℝ)..t, mobiusPsiDeriv a u
 
-/-- The standard Jacobi-theta kernel,
-normalized for the shifted xi function. -/
-noncomputable def Jacobi_theta_kernel (u : ℝ) : ℝ :=
-  2 * ∑' n : ℕ,
-    (2 * Real.pi ^ 2 * ((n : ℝ) + 1) ^ 4 * Real.exp (9 / 2 * u)
-      - 3 * Real.pi * ((n : ℝ) + 1) ^ 2 * Real.exp (5 / 2 * u))
-      * Real.exp (-Real.pi * ((n : ℝ) + 1) ^ 2 * Real.exp (2 * u))
-
-
+open RiemannJacobi in
 -- Fourrier_Riemann, not in mathlib ---
 theorem exists_riemann_kernel :
     ∃ Phi : ℝ → ℝ, (∀ u ≥ 0, 0 < Phi u) ∧
@@ -748,7 +741,8 @@ theorem exists_riemann_kernel :
         (fun u : ℝ => Phi u * Real.cosh (σ * u)) (Set.Ioi (0 : ℝ))) ∧
       ∀ z : ℂ, xiDecale z = 2 * ∫ u in Set.Ioi (0 : ℝ),
       (Phi u : ℂ) * Complex.cosh (z * (u : ℂ)) := by
-  sorry
+  exact ⟨Jacobi_theta_kernel, fun u hu => Jacobi_theta_kernel_pos hu,
+    integrableOn_Jacobi_theta_kernel_cosh, xiDecale_eq_two_mul_integral_Jacobi_theta_kernel⟩
 
 
 ------------------------------------------------------------------------
