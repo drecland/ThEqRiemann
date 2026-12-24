@@ -957,7 +957,7 @@ theorem integrableOn_Jacobi_theta_kernel_cosh (σ : ℝ) :
       _ = 2 * Real.pi ^ 2 * Real.exp ((Real.pi / 2) * B) * Real.exp (-(|σ| + 1) * u) * g n := by
             rw [← Real.exp_add]
             congr 2
-            ring
+            ring_nf
   have htsum :
       ∑' n : ℕ, jacobi_term n u ≤
       2 * Real.pi ^ 2 * Real.exp ((Real.pi / 2) * B) * Real.exp (-(|σ| + 1) * u) *
