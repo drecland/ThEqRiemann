@@ -61,13 +61,47 @@ lemma bounded_near_of_not_pole
     {g : ℂ → ℂ} {Ω₂ : Set ℂ} (hg : MeromorphicOn g Ω₂)
     {y₀ : ℂ} (hy₀ : y₀ ∈ Ω₂) (hy₀_not_pole : y₀ ∉ poles g Ω₂) :
     ∃ V ∈ nhds y₀, ∃ M > 0, ∀ y ∈ V, ‖g y‖ ≤ M := by
+  have hg_at : MeromorphicAt g y₀ := hg y₀ hy₀
   have horder : 0 ≤ meromorphicOrderAt g y₀ :=
     order_nonneg_of_not_pole hg hy₀ hy₀_not_pole
-  have hanalytic : AnalyticAt ℂ g y₀ :=
-    canonical_extension hg y₀ hy₀ horder
-  have hcont : ContinuousAt (fun y => ‖g y‖) y₀ :=
-    continuousAt_norm_of_analyticAt hanalytic
-  exact exists_bounded_nhds_of_continuousAt_norm hcont
+  cases h : meromorphicOrderAt g y₀ with
+  | top =>
+    have hzero : g =ᶠ[nhdsWithin y₀ {y₀}ᶜ] 0 :=
+      meromorphicOrderAt_eq_top_iff.mp h
+    rw [Filter.EventuallyEq, eventually_nhdsWithin_iff] at hzero
+    rcases Filter.eventually_iff_exists_mem.mp hzero with ⟨V, hV, hV_eq⟩
+    refine ⟨V, hV, ‖g y₀‖ + 1, by positivity, fun y hy => ?_⟩
+    by_cases hy0 : y = y₀
+    · rw [hy0]
+      linarith
+    · have : g y = 0 := hV_eq y hy hy0
+      rw [this, norm_zero]
+      positivity
+  | coe n =>
+    rw [h] at horder
+    have hn : 0 ≤ n := WithTop.coe_le_coe.mp horder
+    obtain ⟨hfun, hfun_an, _, hfun_eq⟩ := (meromorphicOrderAt_eq_int_iff hg_at).mp h
+    have hfun_cont : ContinuousAt (fun y => ‖(y - y₀) ^ n.toNat • hfun y‖) y₀ := by
+      have han : AnalyticAt ℂ (fun y => (y - y₀) ^ n.toNat • hfun y) y₀ :=
+        ((analyticAt_id.sub analyticAt_const).pow n.toNat).smul hfun_an
+      exact continuousAt_norm_of_analyticAt han
+    obtain ⟨V₁, hV₁, M₁, hM₁, hbound₁⟩ :=
+      exists_bounded_nhds_of_continuousAt_norm hfun_cont
+    rw [eventually_nhdsWithin_iff] at hfun_eq
+    rcases Filter.eventually_iff_exists_mem.mp hfun_eq with ⟨V₂, hV₂, hV₂_eq⟩
+    refine ⟨V₁ ∩ V₂, Filter.inter_mem hV₁ hV₂, max M₁ ‖g y₀‖ + 1, by positivity, fun y hy => ?_⟩
+    by_cases hy0 : y = y₀
+    · rw [hy0]
+      have : ‖g y₀‖ ≤ max M₁ ‖g y₀‖ := le_max_right _ _
+      linarith
+    · have heq : g y = (y - y₀) ^ n • hfun y := hV₂_eq y hy.2 hy0
+      have hpow : (y - y₀) ^ n = (y - y₀) ^ n.toNat := by
+        conv_lhs => rw [← Int.toNat_of_nonneg hn]
+        exact zpow_natCast (y - y₀) n.toNat
+      rw [heq, hpow]
+      have h1 : ‖(y - y₀) ^ n.toNat • hfun y‖ ≤ M₁ := hbound₁ y hy.1
+      have h2 : M₁ ≤ max M₁ ‖g y₀‖ := le_max_left _ _
+      linarith
 
 lemma large_near_pole
     {f : ℂ → ℂ} {Ω₁ : Set ℂ} (hf : MeromorphicOn f Ω₁)

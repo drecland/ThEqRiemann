@@ -1,1 +1,198 @@
-Build completed successfully (98 jobs).
+⚠ [18178/18278] Replayed ThEqRiemann.EqTheorem.DefThEq
+warning: ThEqRiemann/EqTheorem/DefThEq.lean: imports `Mathlib` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [18179/18278] Ran ThEqRiemann.EqTheorem.DefThEq:irArts
+warning: ThEqRiemann/EqTheorem/DefThEq.lean: imports `Mathlib` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [18180/18278] Replayed ThEqRiemann.EqTheorem.Charpoly
+warning: ThEqRiemann/EqTheorem/Charpoly.lean: imports `Mathlib` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [18181/18278] Ran ThEqRiemann.EqTheorem.Charpoly:irArts
+warning: ThEqRiemann/EqTheorem/Charpoly.lean: imports `Mathlib` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [18182/18278] Replayed ThEqRiemann.EqTheorem.CompagnonCharpoly
+warning: ThEqRiemann/EqTheorem/CompagnonCharpoly.lean: imports `Mathlib` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [18183/18278] Ran ThEqRiemann.EqTheorem.CompagnonCharpoly:irArts
+warning: ThEqRiemann/EqTheorem/CompagnonCharpoly.lean: imports `Mathlib` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [18184/18278] Replayed ThEqRiemann.EqTheorem.Vandermonde
+warning: ThEqRiemann/EqTheorem/Vandermonde.lean: imports `Mathlib` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [18185/18278] Ran ThEqRiemann.EqTheorem.Vandermonde:irArts
+warning: ThEqRiemann/EqTheorem/Vandermonde.lean: imports `Mathlib` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [18186/18278] Replayed ThEqRiemann.EqTheorem.EigenSpectrumHankel
+warning: ThEqRiemann/EqTheorem/EigenSpectrumHankel.lean: imports `Mathlib` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [18187/18278] Ran ThEqRiemann.EqTheorem.EigenSpectrumHankel:irArts
+warning: ThEqRiemann/EqTheorem/EigenSpectrumHankel.lean: imports `Mathlib` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [18188/18278] Replayed ThEqRiemann.EqTheorem.HarveyPolkingExtention
+warning: ThEqRiemann/EqTheorem/HarveyPolkingExtention.lean: imports `Mathlib` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [18189/18278] Ran ThEqRiemann.EqTheorem.HarveyPolkingExtention:irArts
+warning: ThEqRiemann/EqTheorem/HarveyPolkingExtention.lean: imports `Mathlib` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [18190/18278] Replayed ThEqRiemann.EqTheorem.ObservableAnalytiqueSelection
+warning: ThEqRiemann/EqTheorem/ObservableAnalytiqueSelection.lean: imports `Mathlib` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [18191/18278] Ran ThEqRiemann.EqTheorem.ObservableAnalytiqueSelection:irArts
+warning: ThEqRiemann/EqTheorem/ObservableAnalytiqueSelection.lean: imports `Mathlib` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [18192/18278] Replayed ThEqRiemann.IntegralResolutionTheorem.ResIntegralDef
+warning: ThEqRiemann/IntegralResolutionTheorem/ResIntegralDef.lean: imports `Mathlib` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [18193/18278] Ran ThEqRiemann.IntegralResolutionTheorem.ResIntegralDef:irArts
+warning: ThEqRiemann/IntegralResolutionTheorem/ResIntegralDef.lean: imports `Mathlib` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [18194/18278] Replayed ThEqRiemann.IntegralResolutionTheorem.MtSpec
+warning: ThEqRiemann/IntegralResolutionTheorem/MtSpec.lean: imports `Mathlib` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [18195/18278] Ran ThEqRiemann.IntegralResolutionTheorem.MtSpec:irArts
+warning: ThEqRiemann/IntegralResolutionTheorem/MtSpec.lean: imports `Mathlib` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [18196/18278] Replayed ThEqRiemann.IntegralResolutionTheorem.PartialSumProp
+warning: ThEqRiemann/IntegralResolutionTheorem/PartialSumProp.lean: imports `Mathlib` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [18197/18278] Ran ThEqRiemann.IntegralResolutionTheorem.PartialSumProp:irArts
+warning: ThEqRiemann/IntegralResolutionTheorem/PartialSumProp.lean: imports `Mathlib` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [18198/18278] Replayed ThEqRiemann.IntegralResolutionTheorem.MaxGenEigenspace
+warning: ThEqRiemann/IntegralResolutionTheorem/MaxGenEigenspace.lean: imports `Mathlib` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [18199/18278] Ran ThEqRiemann.IntegralResolutionTheorem.MaxGenEigenspace:irArts
+warning: ThEqRiemann/IntegralResolutionTheorem/MaxGenEigenspace.lean: imports `Mathlib` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [18200/18278] Replayed ThEqRiemann.IntegralResolutionTheorem.AevalPolynomial
+warning: ThEqRiemann/IntegralResolutionTheorem/AevalPolynomial.lean: imports `Mathlib` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [18201/18278] Ran ThEqRiemann.IntegralResolutionTheorem.AevalPolynomial:irArts
+warning: ThEqRiemann/IntegralResolutionTheorem/AevalPolynomial.lean: imports `Mathlib` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [18202/18278] Replayed ThEqRiemann.IntegralResolutionTheorem.PfPolynomial
+warning: ThEqRiemann/IntegralResolutionTheorem/PfPolynomial.lean: imports `Mathlib` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [18203/18278] Ran ThEqRiemann.IntegralResolutionTheorem.PfPolynomial:irArts
+warning: ThEqRiemann/IntegralResolutionTheorem/PfPolynomial.lean: imports `Mathlib` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [18204/18278] Replayed ThEqRiemann.IntegralResolutionTheorem.AnalyticResInt
+warning: ThEqRiemann/IntegralResolutionTheorem/AnalyticResInt.lean: imports `Mathlib` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [18205/18278] Ran ThEqRiemann.IntegralResolutionTheorem.AnalyticResInt:irArts
+warning: ThEqRiemann/IntegralResolutionTheorem/AnalyticResInt.lean: imports `Mathlib` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [18206/18278] Replayed ThEqRiemann.IntegralResolutionTheorem.TraceMtMul
+warning: ThEqRiemann/IntegralResolutionTheorem/TraceMtMul.lean: imports `Mathlib` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [18207/18278] Ran ThEqRiemann.IntegralResolutionTheorem.TraceMtMul:irArts
+warning: ThEqRiemann/IntegralResolutionTheorem/TraceMtMul.lean: imports `Mathlib` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [18208/18278] Replayed ThEqRiemann.RiemannProof.RiemannDefinition
+warning: ThEqRiemann/RiemannProof/RiemannDefinition.lean: imports `Mathlib` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [18209/18278] Ran ThEqRiemann.RiemannProof.RiemannDefinition:irArts
+warning: ThEqRiemann/RiemannProof/RiemannDefinition.lean: imports `Mathlib` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [18210/18278] Replayed ThEqRiemann.IntegralResolutionTheorem.CircleIntegration2
+warning: ThEqRiemann/IntegralResolutionTheorem/CircleIntegration2.lean: imports `Mathlib` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [18211/18278] Ran ThEqRiemann.IntegralResolutionTheorem.CircleIntegration2:irArts
+warning: ThEqRiemann/IntegralResolutionTheorem/CircleIntegration2.lean: imports `Mathlib` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [18212/18278] Replayed ThEqRiemann.IntegralResolutionTheorem.IntResTheorem
+warning: ThEqRiemann/IntegralResolutionTheorem/IntResTheorem.lean: imports `Mathlib` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [18213/18278] Ran ThEqRiemann.IntegralResolutionTheorem.IntResTheorem:irArts
+warning: ThEqRiemann/IntegralResolutionTheorem/IntResTheorem.lean: imports `Mathlib` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [18214/18278] Replayed ThEqRiemann.RiemannProof.SylvesterCriterium
+warning: ThEqRiemann/RiemannProof/SylvesterCriterium.lean: imports `Mathlib` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [18215/18278] Ran ThEqRiemann.RiemannProof.SylvesterCriterium:irArts
+warning: ThEqRiemann/RiemannProof/SylvesterCriterium.lean: imports `Mathlib` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [18216/18278] Replayed ThEqRiemann.RiemannProof.SchurMatrixInverse
+warning: ThEqRiemann/RiemannProof/SchurMatrixInverse.lean: imports `Mathlib` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [18217/18278] Ran ThEqRiemann.RiemannProof.SchurMatrixInverse:irArts
+warning: ThEqRiemann/RiemannProof/SchurMatrixInverse.lean: imports `Mathlib` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [18218/18278] Replayed ThEqRiemann.RiemannProof.InductionRiemannZero
+warning: ThEqRiemann/RiemannProof/InductionRiemannZero.lean: imports `Mathlib` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [18219/18278] Ran ThEqRiemann.RiemannProof.InductionRiemannZero:irArts
+warning: ThEqRiemann/RiemannProof/InductionRiemannZero.lean: imports `Mathlib` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [18220/18278] Replayed ThEqRiemann.RiemannProof.GammaProp
+warning: ThEqRiemann/RiemannProof/GammaProp.lean: imports `Mathlib` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [18221/18278] Ran ThEqRiemann.RiemannProof.GammaProp:irArts
+warning: ThEqRiemann/RiemannProof/GammaProp.lean: imports `Mathlib` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [18222/18278] Replayed ThEqRiemann.RiemannProof.XiEntiereProp
+warning: ThEqRiemann/RiemannProof/XiEntiereProp.lean: imports `Mathlib` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [18223/18278] Ran ThEqRiemann.RiemannProof.XiEntiereProp:irArts
+warning: ThEqRiemann/RiemannProof/XiEntiereProp.lean: imports `Mathlib` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [18224/18278] Replayed ThEqRiemann.RiemannProof.BrainrotLemma
+warning: ThEqRiemann/RiemannProof/BrainrotLemma.lean: imports `Mathlib` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [18225/18278] Ran ThEqRiemann.RiemannProof.BrainrotLemma:irArts
+warning: ThEqRiemann/RiemannProof/BrainrotLemma.lean: imports `Mathlib` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [18226/18278] Replayed ThEqRiemann.RiemannProof.RiemannProofConditionnal
+warning: ThEqRiemann/RiemannProof/RiemannProofConditionnal.lean: imports `Mathlib` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [18227/18278] Ran ThEqRiemann.RiemannProof.RiemannProofConditionnal:irArts
+warning: ThEqRiemann/RiemannProof/RiemannProofConditionnal.lean: imports `Mathlib` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [18228/18278] Replayed ThEqRiemann.RiemannProof.Lambda0Prop
+warning: ThEqRiemann/RiemannProof/Lambda0Prop.lean: imports `Mathlib` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [18229/18278] Ran ThEqRiemann.RiemannProof.Lambda0Prop:irArts
+warning: ThEqRiemann/RiemannProof/Lambda0Prop.lean: imports `Mathlib` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [18230/18278] Replayed ThEqRiemann.EqTheorem.GeometricalZero
+warning: ThEqRiemann/EqTheorem/GeometricalZero.lean: imports `Mathlib` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [18231/18278] Ran ThEqRiemann.EqTheorem.GeometricalZero:irArts
+warning: ThEqRiemann/EqTheorem/GeometricalZero.lean: imports `Mathlib` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [18232/18278] Replayed ThEqRiemann.EqTheorem.ResiduCircleIntegration1
+warning: ThEqRiemann/EqTheorem/ResiduCircleIntegration1.lean: imports `Mathlib` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [18233/18278] Ran ThEqRiemann.EqTheorem.ResiduCircleIntegration1:irArts
+warning: ThEqRiemann/EqTheorem/ResiduCircleIntegration1.lean: imports `Mathlib` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [18234/18278] Replayed ThEqRiemann.ComplementRiemann.ReductionXiDirichlet
+warning: ThEqRiemann/ComplementRiemann/ReductionXiDirichlet.lean: imports `Mathlib` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [18235/18278] Ran ThEqRiemann.ComplementRiemann.ReductionXiDirichlet:irArts
+warning: ThEqRiemann/ComplementRiemann/ReductionXiDirichlet.lean: imports `Mathlib` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [18236/18278] Replayed ThEqRiemann.ComplementRiemann.EtaPartialProp
+warning: ThEqRiemann/ComplementRiemann/EtaPartialProp.lean: imports `Mathlib` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [18237/18278] Ran ThEqRiemann.ComplementRiemann.EtaPartialProp:irArts
+warning: ThEqRiemann/ComplementRiemann/EtaPartialProp.lean: imports `Mathlib` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [18238/18278] Replayed ThEqRiemann.ComplementRiemann.RealPartCaracterisation
+warning: ThEqRiemann/ComplementRiemann/RealPartCaracterisation.lean: imports `Mathlib` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [18239/18278] Ran ThEqRiemann.ComplementRiemann.RealPartCaracterisation:irArts
+warning: ThEqRiemann/ComplementRiemann/RealPartCaracterisation.lean: imports `Mathlib` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [18240/18278] Replayed ThEqRiemann.RiemannProof.XiDecaleProp
+warning: ThEqRiemann/RiemannProof/XiDecaleProp.lean: imports `Mathlib` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [18241/18278] Ran ThEqRiemann.RiemannProof.XiDecaleProp:irArts
+warning: ThEqRiemann/RiemannProof/XiDecaleProp.lean: imports `Mathlib` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [18242/18278] Replayed ThEqRiemann.ComplementRiemann.ExistenceIsolatedZero
+warning: ThEqRiemann/ComplementRiemann/ExistenceIsolatedZero.lean: imports `Mathlib` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [18243/18278] Ran ThEqRiemann.ComplementRiemann.ExistenceIsolatedZero:irArts
+warning: ThEqRiemann/ComplementRiemann/ExistenceIsolatedZero.lean: imports `Mathlib` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [18244/18278] Replayed ThEqRiemann.ComplementRiemann.DecaleZeroProperty
+warning: ThEqRiemann/ComplementRiemann/DecaleZeroProperty.lean: imports `Mathlib` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [18245/18278] Ran ThEqRiemann.ComplementRiemann.DecaleZeroProperty:irArts
+warning: ThEqRiemann/ComplementRiemann/DecaleZeroProperty.lean: imports `Mathlib` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [18246/18278] Replayed ThEqRiemann.ComplementRiemann.ChangementVariable
+warning: ThEqRiemann/ComplementRiemann/ChangementVariable.lean: imports `Mathlib` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [18247/18278] Ran ThEqRiemann.ComplementRiemann.ChangementVariable:irArts
+warning: ThEqRiemann/ComplementRiemann/ChangementVariable.lean: imports `Mathlib` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [18248/18278] Replayed ThEqRiemann.ComplementRiemann.BijectionHolomorphismeDisc
+warning: ThEqRiemann/ComplementRiemann/BijectionHolomorphismeDisc.lean: imports `Mathlib` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [18249/18278] Ran ThEqRiemann.ComplementRiemann.BijectionHolomorphismeDisc:irArts
+warning: ThEqRiemann/ComplementRiemann/BijectionHolomorphismeDisc.lean: imports `Mathlib` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [18250/18278] Replayed ThEqRiemann.ComplementRiemann.AnnulationSymetricConjugate
+warning: ThEqRiemann/ComplementRiemann/AnnulationSymetricConjugate.lean: imports `Mathlib` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [18251/18278] Ran ThEqRiemann.ComplementRiemann.AnnulationSymetricConjugate:irArts
+warning: ThEqRiemann/ComplementRiemann/AnnulationSymetricConjugate.lean: imports `Mathlib` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [18252/18278] Replayed ThEqRiemann.ComplementRiemann.InvarianceIntegralMobius
+warning: ThEqRiemann/ComplementRiemann/InvarianceIntegralMobius.lean: imports `Mathlib` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [18253/18278] Ran ThEqRiemann.ComplementRiemann.InvarianceIntegralMobius:irArts
+warning: ThEqRiemann/ComplementRiemann/InvarianceIntegralMobius.lean: imports `Mathlib` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [18254/18278] Replayed ThEqRiemann.RiemannProof.hPosProof
+warning: ThEqRiemann/RiemannProof/hPosProof.lean: imports `Mathlib` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [18255/18278] Ran ThEqRiemann.RiemannProof.hPosProof:irArts
+warning: ThEqRiemann/RiemannProof/hPosProof.lean: imports `Mathlib` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [18256/18278] Replayed ThEqRiemann.RiemannProof.EndOfRiemannProof
+warning: ThEqRiemann/RiemannProof/EndOfRiemannProof.lean: imports `Mathlib` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [18257/18278] Ran ThEqRiemann.RiemannProof.EndOfRiemannProof:irArts
+warning: ThEqRiemann/RiemannProof/EndOfRiemannProof.lean: imports `Mathlib` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [18258/18278] Replayed ThEqRiemann.RiemannProof.RiemannObtentionHypothesis
+warning: ThEqRiemann/RiemannProof/RiemannObtentionHypothesis.lean: imports `Mathlib` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [18259/18278] Ran ThEqRiemann.RiemannProof.RiemannObtentionHypothesis:irArts
+warning: ThEqRiemann/RiemannProof/RiemannObtentionHypothesis.lean: imports `Mathlib` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [18260/18278] Replayed ThEqRiemann.P_NP.P_NP_AlgorithmeAddon
+warning: ThEqRiemann/P_NP/P_NP_AlgorithmeAddon.lean: imports `Mathlib` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [18261/18278] Ran ThEqRiemann.P_NP.P_NP_AlgorithmeAddon:irArts
+warning: ThEqRiemann/P_NP/P_NP_AlgorithmeAddon.lean: imports `Mathlib` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [18262/18278] Built ThEqRiemann.EqTheorem.IndeterminationSet (5.1s)
+warning: ThEqRiemann/EqTheorem/IndeterminationSet.lean: imports `Mathlib` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [18263/18278] Ran ThEqRiemann.EqTheorem.IndeterminationSet:irArts
+warning: ThEqRiemann/EqTheorem/IndeterminationSet.lean: imports `Mathlib` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [18264/18278] Built ThEqRiemann.EqTheorem.EquationnaryTheorem (5.6s)
+warning: ThEqRiemann/EqTheorem/EquationnaryTheorem.lean: imports `Mathlib` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [18265/18278] Ran ThEqRiemann.EqTheorem.EquationnaryTheorem:irArts
+warning: ThEqRiemann/EqTheorem/EquationnaryTheorem.lean: imports `Mathlib` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [18266/18278] Built ThEqRiemann.EqTheorem.SpectrumInversion (5.3s)
+warning: ThEqRiemann/EqTheorem/SpectrumInversion.lean: imports `Mathlib` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [18267/18278] Ran ThEqRiemann.EqTheorem.SpectrumInversion:irArts
+warning: ThEqRiemann/EqTheorem/SpectrumInversion.lean: imports `Mathlib` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [18268/18278] Built ThEqRiemann.ComplementRiemann.DeuxZeroMin (12s)
+warning: ThEqRiemann/ComplementRiemann/DeuxZeroMin.lean: imports `Mathlib` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [18269/18278] Ran ThEqRiemann.ComplementRiemann.DeuxZeroMin:irArts
+warning: ThEqRiemann/ComplementRiemann/DeuxZeroMin.lean: imports `Mathlib` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [18270/18278] Built ThEqRiemann.RiemannProof.RiemannHypothesisProof (18s)
+warning: ThEqRiemann/RiemannProof/RiemannHypothesisProof.lean: imports `Mathlib` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [18271/18278] Ran ThEqRiemann.RiemannProof.RiemannHypothesisProof:irArts
+warning: ThEqRiemann/RiemannProof/RiemannHypothesisProof.lean: imports `Mathlib` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [18272/18278] Built ThEqRiemann.P_NP.P_NP_AlgorithmeImplementation (80s)
+warning: ThEqRiemann/P_NP/P_NP_AlgorithmeImplementation.lean: imports `Mathlib` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [18273/18278] Ran ThEqRiemann.P_NP.P_NP_AlgorithmeImplementation:irArts
+warning: ThEqRiemann/P_NP/P_NP_AlgorithmeImplementation.lean: imports `Mathlib` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [18274/18278] Built ThEqRiemann.Basic (5.7s)
+warning: ThEqRiemann/Basic.lean: imports `Mathlib` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [18275/18278] Ran ThEqRiemann.Basic:irArts
+warning: ThEqRiemann/Basic.lean: imports `Mathlib` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+✔ [18276/18278] Built ThEqRiemann (4.3s)
+Build completed successfully (18278 jobs).
