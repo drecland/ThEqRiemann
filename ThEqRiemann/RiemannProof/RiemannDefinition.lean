@@ -755,6 +755,383 @@ theorem Jacobi_theta_kernel_eq_two_mul_riemannPhi (u : ℝ) :
     Jacobi_theta_kernel u = 2 * riemannPhi u := by
   rfl
 
+private noncomputable def jacobi_term (n : ℕ) (u : ℝ) : ℝ :=
+  (2 * Real.pi ^ 2 * ((n : ℝ) + 1) ^ 4 * Real.exp (9 / 2 * u)
+    - 3 * Real.pi * ((n : ℝ) + 1) ^ 2 * Real.exp (5 / 2 * u))
+    * Real.exp (-Real.pi * ((n : ℝ) + 1) ^ 2 * Real.exp (2 * u))
+
+private lemma jacobi_term_pos (n : ℕ) {u : ℝ} (hu : 0 ≤ u) :
+    0 < jacobi_term n u := by
+  unfold jacobi_term
+  apply mul_pos
+  · have hn1 : (1 : ℝ) ≤ (n : ℝ) + 1 := le_add_of_nonneg_left (Nat.cast_nonneg n)
+    have hn_sq : (1 : ℝ) ≤ ((n : ℝ) + 1) ^ 2 := by nlinarith
+    have hexp2 : (1 : ℝ) ≤ Real.exp (2 * u) := Real.one_le_exp (by linarith)
+    have hpi : (3 : ℝ) < 2 * Real.pi := by linarith [Real.pi_gt_three]
+    have hfactor :
+        2 * Real.pi ^ 2 * ((n : ℝ) + 1) ^ 4 * Real.exp (9 / 2 * u)
+          - 3 * Real.pi * ((n : ℝ) + 1) ^ 2 * Real.exp (5 / 2 * u) =
+        Real.pi * ((n : ℝ) + 1) ^ 2 * Real.exp (5 / 2 * u) *
+          (2 * Real.pi * ((n : ℝ) + 1) ^ 2 * Real.exp (2 * u) - 3) := by
+      have hexp_split : Real.exp (9 / 2 * u) = Real.exp (5 / 2 * u) * Real.exp (2 * u) := by
+        rw [← Real.exp_add]
+        ring_nf
+      rw [hexp_split]
+      ring
+    rw [hfactor]
+    apply mul_pos
+    · positivity
+    · have h1 : 1 ≤ ((n : ℝ) + 1) ^ 2 * Real.exp (2 * u) :=
+        one_le_mul_of_one_le_of_one_le hn_sq hexp2
+      have hge : 2 * Real.pi ≤ 2 * Real.pi * ((n : ℝ) + 1) ^ 2 * Real.exp (2 * u) := by
+        nlinarith [Real.pi_pos]
+      linarith
+  · exact Real.exp_pos _
+
+private lemma summable_jacobi_term (u : ℝ) :
+    Summable (fun n : ℕ => jacobi_term n u) := by
+  let c : ℝ := Real.pi * Real.exp (2 * u)
+  have hc : 0 < c := by positivity
+  have hbound : ∀ n : ℕ,
+      ‖jacobi_term n u‖ ≤
+      (2 * Real.pi ^ 2 * Real.exp (9 / 2 * u) + 3 * Real.pi * Real.exp (5 / 2 * u)) *
+        (((n : ℝ) + 1) ^ 4 * Real.exp (-c * ((n : ℝ) + 1))) := by
+    intro n
+    unfold jacobi_term
+    have hn1 : (1 : ℝ) ≤ (n : ℝ) + 1 := le_add_of_nonneg_left (Nat.cast_nonneg n)
+    have hn_sq_ge : (n : ℝ) + 1 ≤ ((n : ℝ) + 1) ^ 2 := by nlinarith
+    have hn_pow : ((n : ℝ) + 1) ^ 2 ≤ ((n : ℝ) + 1) ^ 4 := by nlinarith
+    have hexp_le :
+        Real.exp (-Real.pi * ((n : ℝ) + 1) ^ 2 * Real.exp (2 * u)) ≤
+        Real.exp (-c * ((n : ℝ) + 1)) := by
+      apply Real.exp_le_exp.mpr
+      dsimp [c]
+      nlinarith [Real.pi_pos, Real.exp_pos (2 * u)]
+    rw [Real.norm_eq_abs, abs_mul, abs_of_pos (Real.exp_pos _)]
+    have habs :
+        |2 * Real.pi ^ 2 * ((n : ℝ) + 1) ^ 4 * Real.exp (9 / 2 * u)
+          - 3 * Real.pi * ((n : ℝ) + 1) ^ 2 * Real.exp (5 / 2 * u)| ≤
+        (2 * Real.pi ^ 2 * Real.exp (9 / 2 * u) + 3 * Real.pi * Real.exp (5 / 2 * u)) *
+          ((n : ℝ) + 1) ^ 4 := by
+      calc
+        |2 * Real.pi ^ 2 * ((n : ℝ) + 1) ^ 4 * Real.exp (9 / 2 * u)
+            - 3 * Real.pi * ((n : ℝ) + 1) ^ 2 * Real.exp (5 / 2 * u)|
+          ≤ |2 * Real.pi ^ 2 * ((n : ℝ) + 1) ^ 4 * Real.exp (9 / 2 * u)| +
+              |3 * Real.pi * ((n : ℝ) + 1) ^ 2 * Real.exp (5 / 2 * u)| := abs_sub _ _
+        _ = 2 * Real.pi ^ 2 * ((n : ℝ) + 1) ^ 4 * Real.exp (9 / 2 * u) +
+              3 * Real.pi * ((n : ℝ) + 1) ^ 2 * Real.exp (5 / 2 * u) := by
+              rw [abs_of_pos (by positivity), abs_of_pos (by positivity)]
+        _ ≤ (2 * Real.pi ^ 2 * Real.exp (9 / 2 * u) + 3 * Real.pi * Real.exp (5 / 2 * u)) *
+              ((n : ℝ) + 1) ^ 4 := by
+              have h3pos : 0 ≤ 3 * Real.pi * Real.exp (5 / 2 * u) := by positivity
+              have h3 : 3 * Real.pi * ((n : ℝ) + 1) ^ 2 * Real.exp (5 / 2 * u) ≤
+                  3 * Real.pi * ((n : ℝ) + 1) ^ 4 * Real.exp (5 / 2 * u) := by
+                nlinarith [hn_pow, h3pos]
+              linarith
+    calc
+      |2 * Real.pi ^ 2 * ((n : ℝ) + 1) ^ 4 * Real.exp (9 / 2 * u)
+          - 3 * Real.pi * ((n : ℝ) + 1) ^ 2 * Real.exp (5 / 2 * u)| *
+          Real.exp (-Real.pi * ((n : ℝ) + 1) ^ 2 * Real.exp (2 * u))
+        ≤ ((2 * Real.pi ^ 2 * Real.exp (9 / 2 * u) + 3 * Real.pi * Real.exp (5 / 2 * u)) *
+            ((n : ℝ) + 1) ^ 4) * Real.exp (-c * ((n : ℝ) + 1)) := by
+            gcongr
+      _ = (2 * Real.pi ^ 2 * Real.exp (9 / 2 * u) + 3 * Real.pi * Real.exp (5 / 2 * u)) *
+            (((n : ℝ) + 1) ^ 4 * Real.exp (-c * ((n : ℝ) + 1))) := by ring
+  refine Summable.of_norm_bounded ?_ hbound
+  apply Summable.mul_left
+  have hsum_nat : Summable (fun n : ℕ => (n : ℝ) ^ 4 * Real.exp (-c * (n : ℝ))) := by
+    simpa [mul_comm] using Real.summable_pow_mul_exp_neg_nat_mul 4 hc
+  simpa [Nat.cast_add, Nat.cast_one, neg_mul] using (summable_nat_add_iff 1).mpr hsum_nat
+
+theorem Jacobi_theta_kernel_pos {u : ℝ} (hu : 0 ≤ u) :
+    0 < Jacobi_theta_kernel u := by
+  change 0 < 2 * ∑' n : ℕ, jacobi_term n u
+  apply mul_pos (by norm_num)
+  have h0 : 0 < jacobi_term 0 u := jacobi_term_pos 0 hu
+  have hle : jacobi_term 0 u ≤ ∑' n : ℕ, jacobi_term n u :=
+    (summable_jacobi_term u).le_tsum 0 (fun n _ => le_of_lt (jacobi_term_pos n hu))
+  linarith
+
+private lemma exp_two_mul_ge_linear {A : ℝ} (hA : 0 ≤ A) :
+    ∃ B : ℝ, ∀ u : ℝ, 0 ≤ u → A * u - B ≤ Real.exp (2 * u) := by
+  refine ⟨(A + 1) * Real.log (A + 1), fun u hu => ?_⟩
+  have hA1 : 0 < A + 1 := by linarith
+  have hexp : Real.exp (2 * u) = (A + 1) * Real.exp (2 * u - Real.log (A + 1)) := by
+    rw [Real.exp_sub, Real.exp_log hA1]
+    field_simp
+  have hlin : 2 * u - Real.log (A + 1) + 1 ≤ Real.exp (2 * u - Real.log (A + 1)) :=
+    Real.add_one_le_exp _
+  have hmul : (A + 1) * (2 * u - Real.log (A + 1) + 1) ≤ Real.exp (2 * u) := by
+    rw [hexp]
+    exact mul_le_mul_of_nonneg_left hlin (le_of_lt hA1)
+  nlinarith
+
+theorem integrableOn_Jacobi_theta_kernel_cosh (σ : ℝ) :
+    MeasureTheory.IntegrableOn
+      (fun u : ℝ => Jacobi_theta_kernel u * Real.cosh (σ * u)) (Set.Ioi (0 : ℝ)) := by
+  let A : ℝ := 2 * (9 / 2 + |σ| + 1) / Real.pi
+  have hA : 0 ≤ A := by positivity
+  obtain ⟨B, hB⟩ := exp_two_mul_ge_linear hA
+  let g : ℕ → ℝ := fun n => ((n : ℝ) + 1) ^ 4 * Real.exp (-(Real.pi / 2) * ((n : ℝ) + 1))
+  have hg_sum : Summable g := by
+    have hc : 0 < Real.pi / 2 := by positivity
+    have hsum_nat : Summable (fun n : ℕ => (n : ℝ) ^ 4 * Real.exp (-(Real.pi / 2) * (n : ℝ))) := by
+      simpa [mul_comm] using Real.summable_pow_mul_exp_neg_nat_mul 4 hc
+    simpa [Nat.cast_add, Nat.cast_one, neg_mul, g] using (summable_nat_add_iff 1).mpr hsum_nat
+  let C : ℝ := 4 * Real.pi ^ 2 * Real.exp ((Real.pi / 2) * B) * ∑' n : ℕ, g n
+  have hdom : MeasureTheory.IntegrableOn
+    (fun u : ℝ => C * Real.exp ((-1 : ℝ) * u)) (Set.Ioi (0 : ℝ)) :=
+    (integrableOn_exp_mul_Ioi (by norm_num : (-1 : ℝ) < 0) 0).const_mul C
+  have hmeas : MeasureTheory.AEStronglyMeasurable
+      (fun u : ℝ => Jacobi_theta_kernel u * Real.cosh (σ * u))
+      (MeasureTheory.volume.restrict (Set.Ioi (0 : ℝ))) := by
+    refine Measurable.aestronglyMeasurable ?_
+    refine Measurable.mul ?_
+      (Real.continuous_cosh.measurable.comp
+      (measurable_const.mul measurable_id))
+    refine Measurable.const_mul ?_ 2
+    refine Measurable.tsum fun n => ?_
+    unfold riemannPhiTerm
+    fun_prop
+  refine hdom.mono' hmeas ?_
+  filter_upwards [MeasureTheory.ae_restrict_mem measurableSet_Ioi] with u hu
+  have hu0 : 0 ≤ u := le_of_lt hu
+  have hpos_prod : 0 ≤ Jacobi_theta_kernel u * Real.cosh (σ * u) :=
+    mul_nonneg (le_of_lt (Jacobi_theta_kernel_pos hu0)) (le_of_lt (Real.cosh_pos _))
+  rw [Real.norm_eq_abs, abs_of_nonneg hpos_prod]
+  have hcosh : Real.cosh (σ * u) ≤ Real.exp (|σ| * u) := by
+    rw [Real.cosh_eq]
+    have h1 : σ * u ≤ |σ| * u := mul_le_mul_of_nonneg_right (le_abs_self σ) hu0
+    have h2 : -(σ * u) ≤ |σ| * u := by
+      have : -σ ≤ |σ| := neg_le_abs σ
+      nlinarith
+    have he1 : Real.exp (σ * u) ≤ Real.exp (|σ| * u) := Real.exp_le_exp.mpr h1
+    have he2 : Real.exp (-(σ * u)) ≤ Real.exp (|σ| * u) := Real.exp_le_exp.mpr h2
+    linarith
+  have hterm : ∀ n : ℕ, jacobi_term n u ≤
+      2 * Real.pi ^ 2 * Real.exp ((Real.pi / 2) * B) * Real.exp (-(|σ| + 1) * u) * g n := by
+    intro n
+    unfold jacobi_term
+    have hn1 : (1 : ℝ) ≤ (n : ℝ) + 1 := le_add_of_nonneg_left (Nat.cast_nonneg n)
+    have hexp2 : (1 : ℝ) ≤ Real.exp (2 * u) := Real.one_le_exp (by linarith)
+    have hpoly : 2 * Real.pi ^ 2 * ((n : ℝ) + 1) ^ 4 * Real.exp (9 / 2 * u)
+        - 3 * Real.pi * ((n : ℝ) + 1) ^ 2 * Real.exp (5 / 2 * u) ≤
+        2 * Real.pi ^ 2 * ((n : ℝ) + 1) ^ 4 * Real.exp (9 / 2 * u) := by
+      have : 0 ≤ 3 * Real.pi * ((n : ℝ) + 1) ^ 2 * Real.exp (5 / 2 * u) := by positivity
+      linarith
+    have hxy : (1 / 2 : ℝ) * ((n : ℝ) + 1) + (1 / 2 : ℝ) * Real.exp (2 * u) ≤
+        ((n : ℝ) + 1) ^ 2 * Real.exp (2 * u) := by
+      have h1 : 0 ≤ (((n : ℝ) + 1) ^ 2 - 1 / 2) * (Real.exp (2 * u) - 1) := by
+        apply mul_nonneg <;> nlinarith
+      have h2 : (1 / 2 : ℝ) * ((n : ℝ) + 1) ≤ ((n : ℝ) + 1) ^ 2 - 1 / 2 := by nlinarith
+      nlinarith
+    have hAu : A * u - B ≤ Real.exp (2 * u) := hB u hu0
+    have hexp_arg :
+        -Real.pi * ((n : ℝ) + 1) ^ 2 * Real.exp (2 * u) ≤
+        -(Real.pi / 2) * ((n : ℝ) + 1) - (9 / 2 + |σ| + 1) * u + (Real.pi / 2) * B := by
+      have hpiA : (Real.pi / 2) * A = 9 / 2 + |σ| + 1 := by
+        dsimp [A]
+        field_simp [Real.pi_ne_zero]
+      have hmul_pi : (Real.pi / 2) * ((n : ℝ) + 1) + (Real.pi / 2) * (A * u - B) ≤
+          Real.pi * ((n : ℝ) + 1) ^ 2 * Real.exp (2 * u) := by
+        nlinarith [Real.pi_pos, hxy, hAu]
+      nlinarith [hpiA]
+    have hexp_bound :
+        Real.exp (-Real.pi * ((n : ℝ) + 1) ^ 2 * Real.exp (2 * u)) ≤
+        Real.exp (-(Real.pi / 2) * ((n : ℝ) + 1)) *
+          Real.exp (-(9 / 2 + |σ| + 1) * u) * Real.exp ((Real.pi / 2) * B) := by
+      rw [← Real.exp_add, ← Real.exp_add]
+      exact Real.exp_le_exp.mpr (by linarith)
+    calc
+      (2 * Real.pi ^ 2 * ((n : ℝ) + 1) ^ 4 * Real.exp (9 / 2 * u)
+          - 3 * Real.pi * ((n : ℝ) + 1) ^ 2 * Real.exp (5 / 2 * u))
+          * Real.exp (-Real.pi * ((n : ℝ) + 1) ^ 2 * Real.exp (2 * u))
+        ≤ (2 * Real.pi ^ 2 * ((n : ℝ) + 1) ^ 4 * Real.exp (9 / 2 * u)) *
+          (Real.exp (-(Real.pi / 2) * ((n : ℝ) + 1)) *
+            Real.exp (-(9 / 2 + |σ| + 1) * u) * Real.exp ((Real.pi / 2) * B)) := by
+            exact mul_le_mul hpoly hexp_bound (le_of_lt (Real.exp_pos _)) (by positivity)
+      _ = 2 * Real.pi ^ 2 * Real.exp ((Real.pi / 2) * B) *
+          (Real.exp (9 / 2 * u) * Real.exp (-(9 / 2 + |σ| + 1) * u)) * g n := by
+            dsimp [g]
+            ring
+      _ = 2 * Real.pi ^ 2 * Real.exp ((Real.pi / 2) * B) * Real.exp (-(|σ| + 1) * u) * g n := by
+            rw [← Real.exp_add]
+            congr 2
+            ring
+  have htsum :
+      ∑' n : ℕ, jacobi_term n u ≤
+      2 * Real.pi ^ 2 * Real.exp ((Real.pi / 2) * B) * Real.exp (-(|σ| + 1) * u) *
+        ∑' n : ℕ, g n := by
+    rw [← tsum_mul_left]
+    exact (summable_jacobi_term u).tsum_le_tsum hterm (hg_sum.mul_left _)
+  have hkernel :
+      Jacobi_theta_kernel u ≤
+      C * Real.exp (-(|σ| + 1) * u) := by
+    change 2 * ∑' n : ℕ, jacobi_term n u ≤ C * Real.exp (-(|σ| + 1) * u)
+    dsimp [C]
+    nlinarith
+  calc
+    Jacobi_theta_kernel u * Real.cosh (σ * u)
+      ≤ (C * Real.exp (-(|σ| + 1) * u)) * Real.exp (|σ| * u) := by
+          exact mul_le_mul hkernel hcosh (le_of_lt (Real.cosh_pos _))
+            (mul_nonneg (by
+              dsimp [C]
+              exact mul_nonneg (by positivity) (tsum_nonneg fun n => by dsimp [g]; positivity))
+              (le_of_lt (Real.exp_pos _)))
+    _ = C * (Real.exp (-(|σ| + 1) * u) * Real.exp (|σ| * u)) := by ring
+    _ = C * Real.exp ((-1 : ℝ) * u) := by
+          rw [← Real.exp_add]
+          congr 2
+          ring
+
+private noncomputable def jacobi_psi (t : ℝ) : ℝ :=
+  ∑' n : ℕ, Real.exp (-Real.pi * ((n : ℝ) + 1) ^ 2 * t)
+
+private noncomputable def jacobi_psi_deriv (t : ℝ) : ℝ :=
+  -∑' n : ℕ, Real.pi * ((n : ℝ) + 1) ^ 2 * Real.exp (-Real.pi * ((n : ℝ) + 1) ^ 2 * t)
+
+private noncomputable def jacobi_psi_deriv2 (t : ℝ) : ℝ :=
+  ∑' n : ℕ, Real.pi ^ 2 * ((n : ℝ) + 1) ^ 4 * Real.exp (-Real.pi * ((n : ℝ) + 1) ^ 2 * t)
+
+private lemma jacobi_theta_kernel_eq_psi (u : ℝ) :
+    Jacobi_theta_kernel u =
+      2 * Real.exp (u / 2) *
+        (2 * Real.exp (4 * u) * jacobi_psi_deriv2 (Real.exp (2 * u))
+          + 3 * Real.exp (2 * u) * jacobi_psi_deriv (Real.exp (2 * u))) := by
+  have ht : 0 < Real.exp (2 * u) := Real.exp_pos _
+  have h1 : Summable (fun n : ℕ =>
+      Real.pi ^ 2 * ((n : ℝ) + 1) ^ 4 *
+        Real.exp (-Real.pi * ((n : ℝ) + 1) ^ 2 * Real.exp (2 * u))) := by
+    have hc : 0 < Real.pi * Real.exp (2 * u) := by positivity
+    have hsum_nat : Summable (fun n : ℕ =>
+        (n : ℝ) ^ 4 * Real.exp (-(Real.pi * Real.exp (2 * u)) * (n : ℝ))) := by
+      simpa [mul_comm] using Real.summable_pow_mul_exp_neg_nat_mul 4 hc
+    have hshift : Summable (fun n : ℕ =>
+        ((n : ℝ) + 1) ^ 4 * Real.exp (-(Real.pi * Real.exp (2 * u)) * ((n : ℝ) + 1))) := by
+      simpa [Nat.cast_add, Nat.cast_one, neg_mul] using (summable_nat_add_iff 1).mpr hsum_nat
+    refine Summable.of_nonneg_of_le (fun n => by positivity) (fun n => ?_)
+      (hshift.mul_left (Real.pi ^ 2))
+    have hn1 : (1 : ℝ) ≤ (n : ℝ) + 1 := le_add_of_nonneg_left (Nat.cast_nonneg n)
+    have hn_sq : (n : ℝ) + 1 ≤ ((n : ℝ) + 1) ^ 2 := by nlinarith
+    have hexp :
+        Real.exp (-Real.pi * ((n : ℝ) + 1) ^ 2 * Real.exp (2 * u)) ≤
+        Real.exp (-(Real.pi * Real.exp (2 * u)) * ((n : ℝ) + 1)) := by
+      apply Real.exp_le_exp.mpr
+      nlinarith [Real.pi_pos, ht]
+    rw [← mul_assoc]
+    gcongr
+  have h2 : Summable (fun n : ℕ =>
+      Real.pi * ((n : ℝ) + 1) ^ 2 *
+        Real.exp (-Real.pi * ((n : ℝ) + 1) ^ 2 * Real.exp (2 * u))) := by
+    have hc : 0 < Real.pi * Real.exp (2 * u) := by positivity
+    have hsum_nat : Summable (fun n : ℕ =>
+        (n : ℝ) ^ 2 * Real.exp (-(Real.pi * Real.exp (2 * u)) * (n : ℝ))) := by
+      simpa [mul_comm] using Real.summable_pow_mul_exp_neg_nat_mul 2 hc
+    have hshift : Summable (fun n : ℕ =>
+        ((n : ℝ) + 1) ^ 2 * Real.exp (-(Real.pi * Real.exp (2 * u)) * ((n : ℝ) + 1))) := by
+      simpa [Nat.cast_add, Nat.cast_one, neg_mul] using (summable_nat_add_iff 1).mpr hsum_nat
+    refine Summable.of_nonneg_of_le (fun n => by positivity) (fun n => ?_)
+      (hshift.mul_left Real.pi)
+    have hn1 : (1 : ℝ) ≤ (n : ℝ) + 1 := le_add_of_nonneg_left (Nat.cast_nonneg n)
+    have hn_sq : (n : ℝ) + 1 ≤ ((n : ℝ) + 1) ^ 2 := by nlinarith
+    have hexp :
+        Real.exp (-Real.pi * ((n : ℝ) + 1) ^ 2 * Real.exp (2 * u)) ≤
+        Real.exp (-(Real.pi * Real.exp (2 * u)) * ((n : ℝ) + 1)) := by
+      apply Real.exp_le_exp.mpr
+      nlinarith [Real.pi_pos, ht]
+    rw [← mul_assoc]
+    gcongr
+  change 2 * ∑' n : ℕ, jacobi_term n u = _
+  unfold jacobi_psi_deriv2 jacobi_psi_deriv
+  rw [mul_neg, ← sub_eq_add_neg]
+  have hsub :
+      2 * Real.exp (4 * u) * ∑' n : ℕ,
+          Real.pi ^ 2 * ((n : ℝ) + 1) ^ 4 *
+            Real.exp (-Real.pi * ((n : ℝ) + 1) ^ 2 * Real.exp (2 * u)) -
+      3 * Real.exp (2 * u) * ∑' n : ℕ,
+          Real.pi * ((n : ℝ) + 1) ^ 2 *
+            Real.exp (-Real.pi * ((n : ℝ) + 1) ^ 2 * Real.exp (2 * u)) =
+      ∑' n : ℕ,
+          (2 * Real.exp (4 * u) *
+            (Real.pi ^ 2 * ((n : ℝ) + 1) ^ 4 *
+              Real.exp (-Real.pi * ((n : ℝ) + 1) ^ 2 * Real.exp (2 * u))) -
+           3 * Real.exp (2 * u) *
+            (Real.pi * ((n : ℝ) + 1) ^ 2 *
+              Real.exp (-Real.pi * ((n : ℝ) + 1) ^ 2 * Real.exp (2 * u)))) := by
+    rw [← tsum_mul_left, ← tsum_mul_left,
+      ← (h1.mul_left (2 * Real.exp (4 * u))).tsum_sub (h2.mul_left (3 * Real.exp (2 * u)))]
+  rw [hsub, ← tsum_mul_left, ← tsum_mul_left]
+  refine tsum_congr fun n => ?_
+  unfold jacobi_term
+  have he9 : Real.exp (9 / 2 * u) = Real.exp (u / 2) * Real.exp (4 * u) := by
+    rw [← Real.exp_add]; congr 1; ring
+  have he5 : Real.exp (5 / 2 * u) = Real.exp (u / 2) * Real.exp (2 * u) := by
+    rw [← Real.exp_add]; congr 1; ring
+  rw [he9, he5]
+  ring
+
+private lemma hasDerivAt_jacobi_psi {t : ℝ} (ht : 0 < t) :
+    HasDerivAt jacobi_psi (jacobi_psi_deriv t) t := by
+  unfold jacobi_psi jacobi_psi_deriv
+  rw [← tsum_neg]
+  refine hasDerivAt_tsum_of_isPreconnected
+    (g := fun (n : ℕ) (x : ℝ) => Real.exp (-Real.pi * ((n : ℝ) + 1) ^ 2 * x))
+    (g' := fun (n : ℕ) (x : ℝ) => -(Real.pi * ((n : ℝ) + 1) ^
+      2 * Real.exp (-Real.pi * ((n : ℝ) + 1) ^ 2 * x)))
+    (u := fun (n : ℕ) => Real.pi * ((n : ℝ) + 1) ^ 2 * Real.exp
+      (-Real.pi * ((n : ℝ) + 1) ^ 2 * (t / 2)))
+    (t := Set.Ioi (t / 2))
+    (y₀ := t)
+    (y := t)
+    ?hu ?ht ?h't ?hg ?hg' ?hy₀ ?hg0 ?hy
+  all_goals sorry
+
+private lemma hasDerivAt_jacobi_psi_deriv {t : ℝ} (ht : 0 < t) :
+    HasDerivAt jacobi_psi_deriv (jacobi_psi_deriv2 t) t := by
+  unfold jacobi_psi_deriv jacobi_psi_deriv2
+  simp_rw [← tsum_neg]
+  refine hasDerivAt_tsum_of_isPreconnected
+    (g := fun (n : ℕ) (x : ℝ) => -(Real.pi * ((n : ℝ) + 1) ^ 2 *
+      Real.exp (-Real.pi * ((n : ℝ) + 1) ^ 2 * x)))
+    (g' := fun (n : ℕ) (x : ℝ) => Real.pi ^ 2 * ((n : ℝ) + 1) ^ 4 *
+      Real.exp (-Real.pi * ((n : ℝ) + 1) ^ 2 * x))
+    (u := fun (n : ℕ) => Real.pi ^ 2 * ((n : ℝ) + 1) ^ 4 * Real.exp
+      (-Real.pi * ((n : ℝ) + 1) ^ 2 * (t / 2)))
+    (t := Set.Ioi (t / 2))
+    (y₀ := t)
+    (y := t)
+    ?hu ?ht ?h't ?hg ?hg' ?hy₀ ?hg0 ?hy
+  all_goals sorry
+
+theorem xiDecale_eq_two_mul_integral_Jacobi_theta_kernel (z : ℂ) :
+    xiDecale z =
+      2 * ∫ u in Set.Ioi (0 : ℝ),
+        (Jacobi_theta_kernel u : ℂ) * Complex.cosh (z * (u : ℂ)) := by
+  have hsub :
+      2 * ∫ u in Set.Ioi (0 : ℝ),
+        (Jacobi_theta_kernel u : ℂ) * Complex.cosh (z * (u : ℂ)) =
+      ∫ t in Set.Ioi (1 : ℝ),
+        ((2 * t ^ (3 / 2 : ℝ) * jacobi_psi_deriv2 t + 3 * t ^
+        (1 / 2 : ℝ) * jacobi_psi_deriv t : ℝ) : ℂ) *
+        (((t : ℂ) ^ ((1 / 2 + z) / 2) + (t : ℂ) ^ ((1 / 2 - z) / 2)) /
+        (t : ℂ)) := by
+    have hcomp := MeasureTheory.integral_comp_mul_left_Ioi
+      (fun u : ℝ => (Jacobi_theta_kernel u : ℂ) * Complex.cosh
+      (z * (u : ℂ))) 0 (by norm_num : (0 : ℝ) < 1 / 2)
+    sorry
+  rw [hsub]
+  have hibp :
+      ∫ t in Set.Ioi (1 : ℝ),
+        ((2 * t ^ (3 / 2 : ℝ) * jacobi_psi_deriv2 t + 3 * t ^
+          (1 / 2 : ℝ) * jacobi_psi_deriv t : ℝ) : ℂ) *
+          (((t : ℂ) ^ ((1 / 2 + z) / 2) + (t : ℂ) ^ ((1 / 2 - z) / 2)) / (t : ℂ)) =
+      1 / 2 + ((1 / 2 + z) * ((1 / 2 + z) - 1) / 2) *
+        completedRiemannZeta₀ (1 / 2 + z) := by
+    sorry
+  rw [hibp]
+  unfold xiDecale xiEntiere
+  ring
+
 -- Fourrier_Riemann, not in mathlib ---
 theorem exists_riemann_kernel :
     ∃ Phi : ℝ → ℝ, (∀ u ≥ 0, 0 < Phi u) ∧
