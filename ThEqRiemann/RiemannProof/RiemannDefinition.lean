@@ -1356,12 +1356,11 @@ private lemma ibp_primitive_one (s : ℂ) :
 
 private lemma hasDerivAt_cpow_ofReal (w : ℂ) {t : ℝ} (ht : 0 < t) :
     HasDerivAt (fun x : ℝ => (x : ℂ) ^ w) (w * (t : ℂ) ^ w / (t : ℂ)) t := by
-  have h1 : HasDerivAt (fun z : ℂ => z ^ w) (w * (t : ℂ) ^ (w - 1)) (t : ℂ) :=
-    Complex.hasDerivAt_cpow_const (Or.inl (by simpa using ht))
-  have h2 : HasDerivAt (fun x : ℝ => (x : ℂ)) 1 t := Complex.ofRealCLM.hasDerivAt
-  have hcomp := h1.comp t h2
-  simp only [mul_one] at hcomp
-  convert hcomp using 1
+  have h1 : HasDerivAt (fun z : ℂ => z ^ w) (w * (t : ℂ) ^ (w - 1) * 1) (t : ℂ) :=
+    (hasDerivAt_id (t : ℂ)).cpow_const (Or.inl (by simpa using ht))
+  have h2 := h1.comp_ofReal
+  simp only [mul_one] at h2
+  convert h2 using 1
   have ht0 : (t : ℂ) ≠ 0 := Complex.ofReal_ne_zero.mpr (ne_of_gt ht)
   rw [Complex.cpow_sub _ _ ht0, Complex.cpow_one]
   ring
@@ -1393,12 +1392,234 @@ private lemma hasDerivAt_ibp_primitive (s : ℂ) {t : ℝ} (ht : 0 < t) :
     (hp1.const_mul (1 - s)).add (hp2.const_mul s)
   have hsum := (hA.mul hK).add (hpsi.mul hL)
   convert hsum using 1
-  push_cast
-  field_simp [ht0]
-  ring
+  · ext x
+    simp only [ibp_primitive, Pi.add_apply, Pi.mul_apply]
+  · push_cast
+    field_simp [ht0]
+    ring
+
+private lemma abs_jacobi_psi_le {t : ℝ} (ht : 1 ≤ t) :
+    |jacobi_psi t| ≤ Real.exp (-Real.pi * (t - 1)) *
+      ∑' n : ℕ, Real.exp (-Real.pi * ((n : ℝ) + 1) ^ 2) := by
+  have hnn : 0 ≤ jacobi_psi t := tsum_nonneg fun n => le_of_lt (Real.exp_pos _)
+  rw [abs_of_nonneg hnn, jacobi_psi, ← tsum_mul_left]
+  have hs1 : Summable (fun n : ℕ => Real.exp (-Real.pi * ((n : ℝ) + 1) ^ 2 * t)) := by
+    simpa [mul_assoc, mul_comm, mul_left_comm] using
+      summable_pow_mul_exp_sq (mul_pos Real.pi_pos (lt_of_lt_of_le zero_lt_one ht)) 0
+  have hs0 : Summable (fun n : ℕ => Real.exp (-Real.pi * ((n : ℝ) + 1) ^ 2)) := by
+    simpa using summable_pow_mul_exp_sq Real.pi_pos 0
+  have hs2 : Summable (fun n : ℕ =>
+      Real.exp (-Real.pi * (t - 1)) * Real.exp (-Real.pi * ((n : ℝ) + 1) ^ 2)) :=
+    hs0.mul_left _
+  refine hs1.tsum_le_tsum (fun n => ?_) hs2
+  rw [← Real.exp_add]
+  apply Real.exp_le_exp.mpr
+  have hn : (0 : ℝ) ≤ (n : ℝ) := Nat.cast_nonneg n
+  have hn1 : (1 : ℝ) ≤ ((n : ℝ) + 1) ^ 2 := by nlinarith
+  have hprod : 0 ≤ Real.pi * (t - 1) * (((n : ℝ) + 1) ^ 2 - 1) :=
+    mul_nonneg (mul_nonneg (le_of_lt Real.pi_pos) (sub_nonneg.mpr ht)) (sub_nonneg.mpr hn1)
+  have hdiff : -Real.pi * (t - 1) + -Real.pi * ((n : ℝ) + 1) ^ 2 -
+      (-Real.pi * ((n : ℝ) + 1) ^ 2 * t) =
+      Real.pi * (t - 1) * (((n : ℝ) + 1) ^ 2 - 1) := by ring
+  linarith
+
+private lemma abs_jacobi_psi_deriv_le {t : ℝ} (ht : 1 ≤ t) :
+    |jacobi_psi_deriv t| ≤ Real.exp (-Real.pi * (t - 1)) *
+      ∑' n : ℕ, Real.pi * ((n : ℝ) + 1) ^ 2 * Real.exp (-Real.pi * ((n : ℝ) + 1) ^ 2) := by
+  have hnn : 0 ≤ ∑' n : ℕ,
+      Real.pi * ((n : ℝ) + 1) ^ 2 * Real.exp (-Real.pi * ((n : ℝ) + 1) ^ 2 * t) :=
+    tsum_nonneg fun n => by positivity
+  rw [jacobi_psi_deriv, abs_neg, abs_of_nonneg hnn, ← tsum_mul_left]
+  have hs1 : Summable (fun n : ℕ =>
+      Real.pi * ((n : ℝ) + 1) ^ 2 * Real.exp (-Real.pi * ((n : ℝ) + 1) ^ 2 * t)) := by
+    have h0 := summable_pow_mul_exp_sq (mul_pos Real.pi_pos (lt_of_lt_of_le zero_lt_one ht)) 2
+    simpa [mul_assoc, mul_comm, mul_left_comm] using h0.mul_left Real.pi
+  have hs2 : Summable (fun n : ℕ => Real.exp (-Real.pi * (t - 1)) *
+      (Real.pi * ((n : ℝ) + 1) ^ 2 * Real.exp (-Real.pi * ((n : ℝ) + 1) ^ 2))) := by
+    have h0 := summable_pow_mul_exp_sq Real.pi_pos 2
+    have h1 : Summable (fun n : ℕ =>
+        Real.pi * ((n : ℝ) + 1) ^ 2 * Real.exp (-Real.pi * ((n : ℝ) + 1) ^ 2)) := by
+      simpa [mul_assoc] using h0.mul_left Real.pi
+    exact h1.mul_left _
+  refine hs1.tsum_le_tsum (fun n => ?_) hs2
+  have hexp : Real.exp (-Real.pi * ((n : ℝ) + 1) ^ 2 * t) ≤
+      Real.exp (-Real.pi * (t - 1)) * Real.exp (-Real.pi * ((n : ℝ) + 1) ^ 2) := by
+    rw [← Real.exp_add]
+    apply Real.exp_le_exp.mpr
+    have hn : (0 : ℝ) ≤ (n : ℝ) := Nat.cast_nonneg n
+    have hn1 : (1 : ℝ) ≤ ((n : ℝ) + 1) ^ 2 := by nlinarith
+    have hprod : 0 ≤ Real.pi * (t - 1) * (((n : ℝ) + 1) ^ 2 - 1) :=
+      mul_nonneg (mul_nonneg (le_of_lt Real.pi_pos) (sub_nonneg.mpr ht)) (sub_nonneg.mpr hn1)
+    have hdiff : -Real.pi * (t - 1) + -Real.pi * ((n : ℝ) + 1) ^ 2 -
+        (-Real.pi * ((n : ℝ) + 1) ^ 2 * t) =
+        Real.pi * (t - 1) * (((n : ℝ) + 1) ^ 2 - 1) := by ring
+    linarith
+  calc
+    Real.pi * ((n : ℝ) + 1) ^ 2 * Real.exp (-Real.pi * ((n : ℝ) + 1) ^ 2 * t)
+        ≤ Real.pi * ((n : ℝ) + 1) ^ 2 *
+            (Real.exp (-Real.pi * (t - 1)) * Real.exp (-Real.pi * ((n : ℝ) + 1) ^ 2)) :=
+      mul_le_mul_of_nonneg_left hexp (by positivity)
+    _ = Real.exp (-Real.pi * (t - 1)) *
+          (Real.pi * ((n : ℝ) + 1) ^ 2 * Real.exp (-Real.pi * ((n : ℝ) + 1) ^ 2)) := by
+      ring
+
+private lemma tendsto_exp_neg_mul_rpow_atTop (α : ℝ) :
+    Filter.Tendsto (fun t : ℝ => Real.exp (-Real.pi * (t - 1)) * t ^ α)
+      Filter.atTop (nhds 0) := by
+  set k : ℕ := Nat.ceil (max α 0)
+  have hαk : α ≤ (k : ℝ) := (le_max_left α 0).trans (Nat.le_ceil _)
+  have hscale : Filter.Tendsto (fun t : ℝ => Real.pi * t) Filter.atTop Filter.atTop :=
+    Filter.tendsto_id.const_mul_atTop Real.pi_pos
+  have hbase : Filter.Tendsto (fun t : ℝ => (Real.pi * t) ^ k * Real.exp (-(Real.pi * t)))
+      Filter.atTop (nhds 0) :=
+    (Real.tendsto_pow_mul_exp_neg_atTop_nhds_zero k).comp hscale
+  have hdom : Filter.Tendsto (fun t : ℝ => Real.exp (-Real.pi * (t - 1)) * t ^ k)
+      Filter.atTop (nhds 0) := by
+    have hmul := hbase.const_mul (Real.exp Real.pi / Real.pi ^ k)
+    simp only [mul_zero] at hmul
+    refine hmul.congr fun t => ?_
+    have hpi0 : Real.pi ^ k ≠ 0 := pow_ne_zero k Real.pi_ne_zero
+    rw [mul_pow, show -Real.pi * (t - 1) = Real.pi + -(Real.pi * t) by ring, Real.exp_add]
+    field_simp [hpi0]
+  refine squeeze_zero' ?_ ?_ hdom
+  · filter_upwards [Filter.eventually_ge_atTop (1 : ℝ)] with t ht
+    exact mul_nonneg (le_of_lt (Real.exp_pos _))
+      (Real.rpow_nonneg (le_trans zero_le_one ht) α)
+  · filter_upwards [Filter.eventually_ge_atTop (1 : ℝ)] with t ht
+    rw [← Real.rpow_natCast]
+    exact mul_le_mul_of_nonneg_left (Real.rpow_le_rpow_of_exponent_le ht hαk)
+      (le_of_lt (Real.exp_pos _))
 
 private lemma tendsto_ibp_primitive_atTop (s : ℂ) :
     Filter.Tendsto (ibp_primitive s) Filter.atTop (nhds 0) := by
+  set C0 : ℝ := ∑' n : ℕ, Real.exp (-Real.pi * ((n : ℝ) + 1) ^ 2)
+  set C1 : ℝ := ∑' n : ℕ, Real.pi * ((n : ℝ) + 1) ^ 2 * Real.exp (-Real.pi * ((n : ℝ) + 1) ^ 2)
+  have h1 : Filter.Tendsto
+      (fun t : ℝ => (2 * C1) * (Real.exp (-Real.pi * (t - 1)) * t ^ ((s / 2).re + 1)))
+      Filter.atTop (nhds 0) := by
+    simpa using (tendsto_exp_neg_mul_rpow_atTop ((s / 2).re + 1)).const_mul (2 * C1)
+  have h2 : Filter.Tendsto
+      (fun t : ℝ => (2 * C1) * (Real.exp (-Real.pi * (t - 1)) * t ^ (((1 - s) / 2).re + 1)))
+      Filter.atTop (nhds 0) := by
+    simpa using (tendsto_exp_neg_mul_rpow_atTop (((1 - s) / 2).re + 1)).const_mul (2 * C1)
+  have h3 : Filter.Tendsto
+      (fun t : ℝ => (C0 * ‖1 - s‖) * (Real.exp (-Real.pi * (t - 1)) * t ^ (s / 2).re))
+      Filter.atTop (nhds 0) := by
+    simpa using (tendsto_exp_neg_mul_rpow_atTop (s / 2).re).const_mul (C0 * ‖1 - s‖)
+  have h4 : Filter.Tendsto
+      (fun t : ℝ => (C0 * ‖s‖) * (Real.exp (-Real.pi * (t - 1)) * t ^ ((1 - s) / 2).re))
+      Filter.atTop (nhds 0) := by
+    simpa using (tendsto_exp_neg_mul_rpow_atTop ((1 - s) / 2).re).const_mul (C0 * ‖s‖)
+  have hsum : Filter.Tendsto (fun t : ℝ =>
+      (2 * C1) * (Real.exp (-Real.pi * (t - 1)) * t ^ ((s / 2).re + 1)) +
+      (2 * C1) * (Real.exp (-Real.pi * (t - 1)) * t ^ (((1 - s) / 2).re + 1)) +
+      (C0 * ‖1 - s‖) * (Real.exp (-Real.pi * (t - 1)) * t ^ (s / 2).re) +
+      (C0 * ‖s‖) * (Real.exp (-Real.pi * (t - 1)) * t ^ ((1 - s) / 2).re))
+      Filter.atTop (nhds 0) := by
+    simpa using ((h1.add h2).add h3).add h4
+  refine squeeze_zero_norm' ?_ hsum
+  filter_upwards [Filter.eventually_ge_atTop (1 : ℝ)] with t ht
+  have ht0 : 0 < t := lt_of_lt_of_le zero_lt_one ht
+  have hpsi : ‖(jacobi_psi t : ℂ)‖ ≤ Real.exp (-Real.pi * (t - 1)) * C0 := by
+    rw [Complex.norm_real, Real.norm_eq_abs]
+    exact abs_jacobi_psi_le ht
+  have hpsi' : ‖(jacobi_psi_deriv t : ℂ)‖ ≤ Real.exp (-Real.pi * (t - 1)) * C1 := by
+    rw [Complex.norm_real, Real.norm_eq_abs]
+    exact abs_jacobi_psi_deriv_le ht
+  have hp1 : ‖(t : ℂ) ^ (s / 2)‖ = t ^ (s / 2).re := Complex.norm_cpow_eq_rpow_re_of_pos ht0 _
+  have hp2 : ‖(t : ℂ) ^ ((1 - s) / 2)‖ = t ^ ((1 - s) / 2).re :=
+    Complex.norm_cpow_eq_rpow_re_of_pos ht0 _
+  have htr : ‖(t : ℂ)‖ = t := by
+    rw [Complex.norm_real, Real.norm_eq_abs, abs_of_pos ht0]
+  have hadd1 : t * t ^ (s / 2).re = t ^ ((s / 2).re + 1) := by
+    rw [Real.rpow_add ht0, Real.rpow_one, mul_comm]
+  have hadd2 : t * t ^ ((1 - s) / 2).re = t ^ (((1 - s) / 2).re + 1) := by
+    rw [Real.rpow_add ht0, Real.rpow_one, mul_comm]
+  calc
+    ‖ibp_primitive s t‖
+        ≤ ‖2 * (t : ℂ) * (jacobi_psi_deriv t : ℂ) *
+            ((t : ℂ) ^ (s / 2) + (t : ℂ) ^ ((1 - s) / 2))‖ +
+          ‖(jacobi_psi t : ℂ) *
+            ((1 - s) * (t : ℂ) ^ (s / 2) + s * (t : ℂ) ^ ((1 - s) / 2))‖ :=
+      norm_add_le _ _
+    _ ≤ 2 * t * (Real.exp (-Real.pi * (t - 1)) * C1) * (t ^ (s / 2).re + t ^ ((1 - s) / 2).re) +
+          (Real.exp (-Real.pi * (t - 1)) * C0) *
+            (‖1 - s‖ * t ^ (s / 2).re + ‖s‖ * t ^ ((1 - s) / 2).re) := by
+      gcongr
+      · rw [norm_mul, norm_mul, norm_mul, show ‖(2 : ℂ)‖ = 2 by norm_num, htr]
+        gcongr
+        exact (norm_add_le _ _).trans (by rw [hp1, hp2])
+      · rw [norm_mul]
+        gcongr
+        exact (norm_add_le _ _).trans (by rw [norm_mul, norm_mul, hp1, hp2])
+    _ = (2 * C1) * (Real.exp (-Real.pi * (t - 1)) * t ^ ((s / 2).re + 1)) +
+          (2 * C1) * (Real.exp (-Real.pi * (t - 1)) * t ^ (((1 - s) / 2).re + 1)) +
+          (C0 * ‖1 - s‖) * (Real.exp (-Real.pi * (t - 1)) * t ^ (s / 2).re) +
+          (C0 * ‖s‖) * (Real.exp (-Real.pi * (t - 1)) * t ^ ((1 - s) / 2).re) := by
+      rw [← hadd1, ← hadd2]
+      ring
+
+private lemma evenKernel_zero_sub_one {t : ℝ} (ht : 0 < t) :
+    HurwitzZeta.evenKernel 0 t - 1 = 2 * jacobi_psi t := by
+  have h0 : (0 : UnitAddCircle) = ((0 : ℝ) : UnitAddCircle) := rfl
+  apply Complex.ofReal_injective
+  push_cast
+  rw [h0, HurwitzZeta.evenKernel_def, jacobi_psi]
+  simp only [Complex.ofReal_zero, zero_pow two_ne_zero, mul_zero, zero_mul,
+    Complex.exp_zero, one_mul]
+  rw [jacobiTheta₂]
+  simp_rw [jacobiTheta₂_term]
+  have hterm : ∀ n : ℤ,
+      Complex.exp (2 * Real.pi * Complex.I * n * 0 +
+          Real.pi * Complex.I * (n : ℂ) ^ 2 * (Complex.I * t)) =
+        ((Real.exp (-Real.pi * (n : ℝ) ^ 2 * t) : ℝ) : ℂ) := by
+    intro n
+    rw [Complex.ofReal_exp]
+    congr 1
+    push_cast
+    linear_combination (Real.pi : ℂ) * (n : ℂ) ^ 2 * (t : ℂ) * Complex.I_mul_I
+  simp_rw [hterm]
+  have hsum : Summable (fun n : ℕ => Real.exp (-Real.pi * ((n : ℝ) + 1) ^ 2 * t)) := by
+    simpa [mul_assoc, mul_comm, mul_left_comm] using
+      summable_pow_mul_exp_sq (mul_pos Real.pi_pos ht) 0
+  have hsum_neg : Summable (fun n : ℕ => Real.exp (-Real.pi * ((-(n + 1 : ℤ) : ℤ) : ℝ) ^ 2 * t)) :=
+    hsum.congr fun n => by congr 1; push_cast; ring
+  have htsum := tsum_of_add_one_of_neg_add_one
+    (f := fun n : ℤ => Real.exp (-Real.pi * (n : ℝ) ^ 2 * t))
+    (by simpa using hsum) hsum_neg
+  simp only [Int.cast_zero, zero_pow two_ne_zero, mul_zero, zero_mul, Real.exp_zero,
+    Int.cast_neg, Int.cast_add, Int.cast_natCast, Int.cast_one, neg_sq] at htsum
+  have hreal : ∑' n : ℤ, Real.exp (-Real.pi * (n : ℝ) ^ 2 * t) - 1 =
+      2 * ∑' n : ℕ, Real.exp (-Real.pi * ((n : ℝ) + 1) ^ 2 * t) := by
+    linarith
+  simpa only [Complex.ofReal_tsum, Complex.ofReal_sub, Complex.ofReal_one,
+    Complex.ofReal_mul, Complex.ofReal_ofNat] using congrArg Complex.ofReal hreal
+
+private lemma hurwitzEvenFEPair_zero_f_sub_f₀ {t : ℝ} (ht : t ∈ Set.Ioi (1 : ℝ)) :
+    (HurwitzZeta.hurwitzEvenFEPair 0).f t - (HurwitzZeta.hurwitzEvenFEPair 0).f₀ =
+      2 * (jacobi_psi t : ℂ) := by
+  have ht0 : 0 < t := lt_trans zero_lt_one ht
+  simp only [HurwitzZeta.hurwitzEvenFEPair, Function.comp_apply, ↓reduceIte]
+  exact_mod_cast evenKernel_zero_sub_one ht0
+
+private lemma hurwitzEvenFEPair_zero_g_sub_g₀ {t : ℝ} (ht : t ∈ Set.Ioi (1 : ℝ)) :
+    (HurwitzZeta.hurwitzEvenFEPair 0).g t - (HurwitzZeta.hurwitzEvenFEPair 0).g₀ =
+      2 * (jacobi_psi t : ℂ) := by
+  have ht0 : 0 < t := lt_trans zero_lt_one ht
+  have h0 : (0 : UnitAddCircle) = ((0 : ℝ) : UnitAddCircle) := rfl
+  have hcos : HurwitzZeta.cosKernel 0 t = HurwitzZeta.evenKernel 0 t := by
+    apply Complex.ofReal_injective
+    rw [h0, HurwitzZeta.cosKernel_def, HurwitzZeta.evenKernel_def]
+    simp [Complex.ofReal_zero]
+  simp only [HurwitzZeta.hurwitzEvenFEPair, Function.comp_apply, hcos]
+  exact_mod_cast evenKernel_zero_sub_one ht0
+
+private lemma integral_hurwitzEvenFEPair_zero_f_modif (s : ℂ) :
+    ∫ t in Set.Ioi (1 : ℝ),
+      ((jacobi_psi t : ℝ) : ℂ) *
+        (((t : ℂ) ^ (s / 2) + (t : ℂ) ^ ((1 - s) / 2)) / (t : ℂ)) =
+    (∫ t in Set.Ioi (0 : ℝ),
+      (t : ℂ) ^ (s / 2 - 1) * (HurwitzZeta.hurwitzEvenFEPair 0).f_modif t) / 2 := by
   sorry
 
 private lemma integral_jacobi_psi_eq_completedRiemannZeta₀ (s : ℂ) :
@@ -1406,9 +1627,9 @@ private lemma integral_jacobi_psi_eq_completedRiemannZeta₀ (s : ℂ) :
       ((jacobi_psi t : ℝ) : ℂ) *
         (((t : ℂ) ^ (s / 2) + (t : ℂ) ^ ((1 - s) / 2)) / (t : ℂ)) =
     completedRiemannZeta₀ s := by
-  rw [completedRiemannZeta₀, HurwitzZeta.completedHurwitzZetaEven₀]
-  have hΛ := WeakFEPair.Λ₀_eq_integral_Ioi (HurwitzZeta.hurwitzEvenFEPair 0) (s / 2)
-  sorry
+  rw [completedRiemannZeta₀, HurwitzZeta.completedHurwitzZetaEven₀, WeakFEPair.Λ₀]
+  simp only [mellin, smul_eq_mul]
+  exact integral_hurwitzEvenFEPair_zero_f_modif s
 
 private lemma integral_jacobi_psi_deriv_ibp (s : ℂ) :
     ∫ t in Set.Ioi (1 : ℝ),
@@ -1430,7 +1651,7 @@ private lemma integral_jacobi_psi_deriv_ibp (s : ℂ) :
     sorry
   have hftc := MeasureTheory.integral_Ioi_of_hasDerivAt_of_tendsto'
     (a := (1 : ℝ)) (f := ibp_primitive s) (f' := fun t => g1 t - g2 t) (m := (0 : ℂ))
-    (fun t ht => hasDerivAt_ibp_primitive s (lt_trans zero_lt_one ht))
+    (fun t ht => hasDerivAt_ibp_primitive s (lt_of_lt_of_le zero_lt_one ht))
     (hint1.sub hint2)
     (tendsto_ibp_primitive_atTop s)
   rw [ibp_primitive_one s] at hftc
