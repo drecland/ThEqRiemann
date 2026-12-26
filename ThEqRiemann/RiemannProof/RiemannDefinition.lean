@@ -1285,7 +1285,7 @@ private lemma cosh_half_log {t : ℝ} (ht : 0 < t) (z : ℂ) :
   rw [Complex.cosh, Complex.ofReal_exp]
   simp only [Complex.cpow_def_of_ne_zero ht0, ← Complex.ofReal_log (le_of_lt ht)]
   rw [← mul_div_assoc, mul_add, ← Complex.exp_add, ← Complex.exp_add]
-  congr 2 <;> push_cast <;> ring
+  congr 2 <;> push_cast <;> ring_nf
 
 private lemma integral_Jacobi_theta_kernel_eq_integral_Ioi_one (z : ℂ) :
     2 * ∫ u in Set.Ioi (0 : ℝ),
@@ -1620,7 +1620,125 @@ private lemma integral_hurwitzEvenFEPair_zero_f_modif (s : ℂ) :
         (((t : ℂ) ^ (s / 2) + (t : ℂ) ^ ((1 - s) / 2)) / (t : ℂ)) =
     (∫ t in Set.Ioi (0 : ℝ),
       (t : ℂ) ^ (s / 2 - 1) * (HurwitzZeta.hurwitzEvenFEPair 0).f_modif t) / 2 := by
-  sorry
+  let P := HurwitzZeta.hurwitzEvenFEPair 0
+  have hk : P.k = 1 / 2 := rfl
+  have hε : P.ε = 1 := rfl
+  have hf_gt_one : ∀ t ∈ Set.Ioi (1 : ℝ), P.f_modif t = 2 * (jacobi_psi t : ℂ) := by
+    intro t ht
+    have ht_not_Ioo : t ∉ Set.Ioo (0 : ℝ) 1 := fun h => not_lt.mpr (le_of_lt h.2) ht
+    simp only [WeakFEPair.f_modif, Pi.add_apply, Set.indicator_of_mem ht,
+      Set.indicator_of_notMem ht_not_Ioo, add_zero]
+    exact hurwitzEvenFEPair_zero_f_sub_f₀ ht
+  have hf_lt_one : ∀ t ∈ Set.Ioi (1 : ℝ),
+      P.f_modif t⁻¹ = ((t : ℂ) ^ (1 / 2 : ℂ)) * (2 * (jacobi_psi t : ℂ)) := by
+    intro t ht
+    have ht0 : 0 < t := lt_trans zero_lt_one ht
+    have hinv_Ioo : t⁻¹ ∈ Set.Ioo (0 : ℝ) 1 := ⟨inv_pos.mpr ht0, inv_lt_one_of_one_lt₀ ht⟩
+    have hinv_not_Ioi : t⁻¹ ∉ Set.Ioi (1 : ℝ) := fun h => not_lt.mpr (le_of_lt hinv_Ioo.2) h
+    simp only [WeakFEPair.f_modif, Pi.add_apply, Set.indicator_of_notMem hinv_not_Ioi,
+      Set.indicator_of_mem hinv_Ioo, zero_add, hk, hε, one_mul, smul_eq_mul]
+    have h_fe_raw : P.f t⁻¹ = ((t ^ (1 / 2 : ℝ) : ℝ) : ℂ) * P.g t := by
+      simpa only [one_div, hk, hε, one_mul, smul_eq_mul] using P.h_feq t ht0
+    have h_rpow_inv : ((t⁻¹ ^ (-(1 / 2 : ℝ)) : ℝ) : ℂ) = (t : ℂ) ^ (1 / 2 : ℂ) := by
+      rw [Real.inv_rpow (le_of_lt ht0), ← Real.rpow_neg (le_of_lt ht0), neg_neg,
+          Complex.ofReal_cpow (le_of_lt ht0)]
+      push_cast
+      rfl
+    have h_rpow_pos : ((t ^ (1 / 2 : ℝ) : ℝ) : ℂ) = (t : ℂ) ^ (1 / 2 : ℂ) := by
+      rw [Complex.ofReal_cpow (le_of_lt ht0)]
+      push_cast
+      rfl
+    rw [h_fe_raw, h_rpow_pos, h_rpow_inv, ← mul_sub, hurwitzEvenFEPair_zero_g_sub_g₀ ht]
+  have h_int_mellin : ∀ w : ℂ, MeasureTheory.IntegrableOn
+      (fun t : ℝ => (t : ℂ) ^ (w - 1) * P.f_modif t) (Set.Ioi 0) := by
+    intro w
+    let Q := P.toStrongFEPair
+    have hQ_top : P.f_modif =O[Filter.atTop] fun x : ℝ => x ^ (-(w.re + 1)) := by
+      simpa only [Q, WeakFEPair.toStrongFEPair, sub_zero] using Q.hf_top (-(w.re + 1))
+    have hQ_zero : P.f_modif =O[nhdsWithin 0 (Set.Ioi 0)] fun x : ℝ => x ^ (-(w.re - 1)) := by
+      simpa only [Q, WeakFEPair.toStrongFEPair, smul_zero, sub_zero] using Q.hf_zero (-(w.re - 1))
+    have hmc : MellinConvergent P.f_modif w :=
+      mellinConvergent_of_isBigO_rpow P.hf_modif_int hQ_top (by linarith) hQ_zero (by linarith)
+    simpa only [MellinConvergent, smul_eq_mul] using hmc
+  have h_union : Set.Ioo (0 : ℝ) 1 ∪ Set.Ici 1 = Set.Ioi 0 :=
+    Set.Ioo_union_Ici_eq_Ioi zero_lt_one
+  have h_disj : Disjoint (Set.Ioo (0 : ℝ) 1) (Set.Ici 1) :=
+    Set.disjoint_left.mpr (fun _ hx1 hx2 => not_lt.mpr hx2 hx1.2)
+  have h_split :
+      (∫ t in Set.Ioi (0 : ℝ), (t : ℂ) ^ (s / 2 - 1) * P.f_modif t) =
+      (∫ t in Set.Ioo (0 : ℝ) 1, (t : ℂ) ^ (s / 2 - 1) * P.f_modif t) +
+      (∫ t in Set.Ioi (1 : ℝ), (t : ℂ) ^ (s / 2 - 1) * P.f_modif t) := by
+    rw [← h_union, MeasureTheory.setIntegral_union h_disj measurableSet_Ici
+      ((h_int_mellin (s / 2)).mono_set Set.Ioo_subset_Ioi_self)
+      ((h_int_mellin (s / 2)).mono_set (h_union ▸ Set.subset_union_right))]
+    rw [MeasureTheory.integral_Ici_eq_integral_Ioi]
+  have h_int_gt_one :
+      (∫ t in Set.Ioi (1 : ℝ), (t : ℂ) ^ (s / 2 - 1) * P.f_modif t) =
+      ∫ t in Set.Ioi (1 : ℝ),
+        2 * (((jacobi_psi t : ℝ) : ℂ) * ((t : ℂ) ^ (s / 2) / (t : ℂ))) := by
+    refine MeasureTheory.setIntegral_congr_fun measurableSet_Ioi (fun t ht => ?_)
+    have ht0 : (t : ℂ) ≠ 0 := Complex.ofReal_ne_zero.mpr (ne_of_gt (lt_trans zero_lt_one ht))
+    rw [hf_gt_one t ht, Complex.cpow_sub _ _ ht0, Complex.cpow_one]
+    ring
+  have h_int_lt_one :
+      (∫ t in Set.Ioo (0 : ℝ) 1, (t : ℂ) ^ (s / 2 - 1) * P.f_modif t) =
+      ∫ t in Set.Ioi (1 : ℝ),
+        2 * (((jacobi_psi t : ℝ) : ℂ) * ((t : ℂ) ^ ((1 - s) / 2) / (t : ℂ))) := by
+    have h_img : (fun x : ℝ => x⁻¹) '' Set.Ioi (1 : ℝ) = Set.Ioo (0 : ℝ) 1 := by
+      ext y
+      simp only [Set.mem_image, Set.mem_Ioi, Set.mem_Ioo]
+      constructor
+      · rintro ⟨x, hx, rfl⟩
+        exact ⟨inv_pos.mpr (lt_trans zero_lt_one hx), inv_lt_one_of_one_lt₀ hx⟩
+      · rintro ⟨hy0, hy1⟩
+        exact ⟨y⁻¹, (one_lt_inv₀ hy0).mpr hy1, inv_inv y⟩
+    have h_deriv : ∀ t ∈ Set.Ioi (1 : ℝ),
+        HasDerivWithinAt (fun x : ℝ => x⁻¹) (-(t ^ 2)⁻¹) (Set.Ioi 1) t :=
+      fun t ht => (hasDerivAt_inv (ne_of_gt (lt_trans zero_lt_one ht))).hasDerivWithinAt
+    rw [← h_img, MeasureTheory.integral_image_eq_integral_abs_deriv_smul
+      measurableSet_Ioi h_deriv inv_injective.injOn]
+    refine MeasureTheory.setIntegral_congr_fun measurableSet_Ioi (fun t ht => ?_)
+    have ht0 : 0 < t := lt_trans zero_lt_one ht
+    have htc0 : (t : ℂ) ≠ 0 := Complex.ofReal_ne_zero.mpr (ne_of_gt ht0)
+    have habs : |-(t ^ 2)⁻¹| = (t ^ 2)⁻¹ := by
+      rw [abs_neg, abs_of_pos (inv_pos.mpr (sq_pos_of_pos ht0))]
+    rw [habs, Complex.real_smul, Complex.ofReal_inv, Complex.ofReal_pow, hf_lt_one t ht]
+    have h_inv_cpow : ((t⁻¹ : ℝ) : ℂ) ^ (s / 2 - 1) = (t : ℂ) ^ (1 - s / 2) := by
+      rw [Complex.ofReal_inv, Complex.inv_cpow_eq_ite]
+      have harg : (t : ℂ).arg ≠ Real.pi := by
+        rw [Complex.arg_ofReal_of_nonneg (le_of_lt ht0)]
+        exact Real.pi_ne_zero.symm
+      simp only [harg, ↓reduceIte, ← Complex.cpow_neg]
+      congr 1; ring
+    rw [h_inv_cpow]
+    have ht2 : ((t : ℂ) ^ (2 : ℕ))⁻¹ = (t : ℂ) ^ (-2 : ℂ) := by
+      rw [← Complex.cpow_natCast, ← Complex.cpow_neg]
+      norm_num
+    rw [ht2]
+    calc (t : ℂ) ^ (-2 : ℂ) * ((t : ℂ) ^ (1 - s / 2) * ((t : ℂ) ^ (1 / 2 : ℂ) *
+      (2 * ↑(jacobi_psi t))))
+      _ = 2 * ↑(jacobi_psi t) * ((t : ℂ) ^ (-2 : ℂ) * (t : ℂ) ^ (1 - s / 2) *
+        (t : ℂ) ^ (1 / 2 : ℂ)) := by ring
+      _ = 2 * ↑(jacobi_psi t) * (t : ℂ) ^ ((-2 : ℂ) + (1 - s / 2) + (1 / 2 : ℂ)) := by
+          rw [← Complex.cpow_add _ _ htc0, ← Complex.cpow_add _ _ htc0]
+      _ = 2 * ↑(jacobi_psi t) * (t : ℂ) ^ ((1 - s) / 2 - 1) := by
+          congr 2; ring
+      _ = 2 * (↑(jacobi_psi t) * ((t : ℂ) ^ ((1 - s) / 2) / (t : ℂ))) := by
+          rw [Complex.cpow_sub _ _ htc0, Complex.cpow_one]; ring
+  have h_integrable_term : ∀ w : ℂ, MeasureTheory.IntegrableOn
+      (fun t : ℝ => 2 * (((jacobi_psi t : ℝ) : ℂ) * ((t : ℂ) ^ w / (t : ℂ)))) (Set.Ioi 1) := by
+    intro w
+    refine ((h_int_mellin w).mono_set (Set.Ioi_subset_Ioi zero_le_one)).congr_fun
+      (fun t ht => ?_) measurableSet_Ioi
+    dsimp only
+    have ht0 : (t : ℂ) ≠ 0 := Complex.ofReal_ne_zero.mpr (ne_of_gt (lt_trans zero_lt_one ht))
+    rw [hf_gt_one t ht, Complex.cpow_sub _ _ ht0, Complex.cpow_one]
+    ring
+  rw [h_split, h_int_lt_one, h_int_gt_one,
+      ← MeasureTheory.integral_add (h_integrable_term ((1 - s) / 2)) (h_integrable_term (s / 2)),
+      ← MeasureTheory.integral_div]
+  refine (MeasureTheory.setIntegral_congr_fun measurableSet_Ioi (fun t _ => ?_)).symm
+  ring
 
 private lemma integral_jacobi_psi_eq_completedRiemannZeta₀ (s : ℂ) :
     ∫ t in Set.Ioi (1 : ℝ),
