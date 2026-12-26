@@ -1749,6 +1749,211 @@ private lemma integral_jacobi_psi_eq_completedRiemannZeta₀ (s : ℂ) :
   simp only [mellin, smul_eq_mul]
   exact integral_hurwitzEvenFEPair_zero_f_modif s
 
+
+private lemma abs_jacobi_psi_deriv2_le {t : ℝ} (ht : 1 ≤ t) :
+    |jacobi_psi_deriv2 t| ≤ Real.exp (-Real.pi * (t - 1)) *
+      ∑' n : ℕ, Real.pi ^ 2 * ((n : ℝ) + 1) ^ 4 *
+        Real.exp (-Real.pi * ((n : ℝ) + 1) ^ 2) := by
+  have ht0 : 0 < t := lt_of_lt_of_le zero_lt_one ht
+  have hnonneg : 0 ≤ jacobi_psi_deriv2 t :=
+    tsum_nonneg (fun n => by positivity)
+  rw [abs_of_nonneg hnonneg, ← tsum_mul_left]
+  have hs1 : Summable (fun n : ℕ =>
+      Real.pi ^ 2 * ((n : ℝ) + 1) ^ 4 * Real.exp (-Real.pi * ((n : ℝ) + 1) ^ 2 * t)) := by
+    have h := (summable_pow_mul_exp_sq (mul_pos Real.pi_pos ht0) 4).mul_left (Real.pi ^ 2)
+    refine h.congr (fun n => ?_)
+    ring_nf
+  have hs2 : Summable (fun n : ℕ =>
+      Real.exp (-Real.pi * (t - 1)) *
+        (Real.pi ^ 2 * ((n : ℝ) + 1) ^ 4 * Real.exp (-Real.pi * ((n : ℝ) + 1) ^ 2))) := by
+    have h := (summable_pow_mul_exp_sq Real.pi_pos 4).mul_left (Real.pi ^ 2)
+    exact (h.congr (fun n => by ring_nf)).mul_left _
+  refine hs1.tsum_le_tsum (fun n => ?_) hs2
+  have hn1 : (1 : ℝ) ≤ ((n : ℝ) + 1) ^ 2 := by
+    nlinarith [Nat.cast_nonneg (α := ℝ) n]
+  have hexp : -Real.pi * ((n : ℝ) + 1) ^ 2 * t ≤
+      -Real.pi * (t - 1) + -Real.pi * ((n : ℝ) + 1) ^ 2 := by
+    nlinarith [Real.pi_pos, mul_nonneg (sub_nonneg.mpr hn1) (sub_nonneg.mpr ht)]
+  calc Real.pi ^ 2 * ((n : ℝ) + 1) ^ 4 * Real.exp (-Real.pi * ((n : ℝ) + 1) ^ 2 * t)
+    _ ≤ Real.pi ^ 2 * ((n : ℝ) + 1) ^ 4 *
+          Real.exp (-Real.pi * (t - 1) + -Real.pi * ((n : ℝ) + 1) ^ 2) := by
+        gcongr
+    _ = Real.exp (-Real.pi * (t - 1)) *
+          (Real.pi ^ 2 * ((n : ℝ) + 1) ^ 4 * Real.exp (-Real.pi * ((n : ℝ) + 1) ^ 2)) := by
+        rw [Real.exp_add]
+        ring
+
+private lemma integrableOn_exp_neg_pi_mul_rpow (α : ℝ) :
+    MeasureTheory.IntegrableOn
+      (fun t : ℝ => Real.exp (-Real.pi * (t - 1)) * t ^ α) (Set.Ioi (1 : ℝ)) := by
+  let h : ℝ → ℝ := fun t => Real.exp (-Real.pi * (t - 1)) * t ^ (α + 2)
+  have hcont : ContinuousOn h (Set.Ici (1 : ℝ)) := by
+    refine ContinuousOn.mul ?_ ?_
+    · exact (Real.continuous_exp.comp (continuous_const.mul
+        (continuous_id.sub continuous_const))).continuousOn
+    · exact ContinuousOn.rpow_const continuousOn_id (fun t ht => Or.inl
+        (ne_of_gt (lt_of_lt_of_le zero_lt_one ht)))
+  have htend : Filter.Tendsto h Filter.atTop (nhds 0) := tendsto_exp_neg_mul_rpow_atTop (α + 2)
+  have hev : ∀ᶠ t in Filter.atTop, ‖h t‖ ≤ 1 := by
+    have hball : Metric.closedBall (0 : ℝ) 1 ∈ nhds (0 : ℝ) :=
+      Metric.closedBall_mem_nhds 0 zero_lt_one
+    filter_upwards [htend.eventually hball] with t ht
+    simpa [Metric.mem_closedBall, dist_zero_right] using ht
+  rcases Filter.eventually_atTop.mp hev with ⟨R₀, hR₀⟩
+  let R : ℝ := max R₀ 1
+  rcases isCompact_Icc.exists_bound_of_continuousOn
+      (hcont.mono (fun t ht => ht.1) : ContinuousOn h (Set.Icc 1 R)) with ⟨M₁, hM₁⟩
+  let M : ℝ := max M₁ 1
+  have hdom : MeasureTheory.IntegrableOn (fun t : ℝ => M * t ^ (-2 : ℝ)) (Set.Ioi (1 : ℝ)) :=
+    (integrableOn_Ioi_rpow_of_lt (by norm_num : (-2 : ℝ) < -1) zero_lt_one).const_mul M
+  refine hdom.mono' ?_ ?_
+  · exact ((Real.continuous_exp.comp (continuous_const.mul
+      (continuous_id.sub continuous_const))).continuousOn.mul
+      (ContinuousOn.rpow_const continuousOn_id
+        (fun t ht => Or.inl (ne_of_gt (lt_trans zero_lt_one ht))))
+          ).aestronglyMeasurable measurableSet_Ioi
+  · filter_upwards [MeasureTheory.ae_restrict_mem measurableSet_Ioi] with t ht
+    have ht0 : 0 < t := lt_trans zero_lt_one ht
+    have hle : ‖h t‖ ≤ M := by
+      by_cases hR : t ≤ R
+      · exact (hM₁ t ⟨le_of_lt ht, hR⟩).trans (le_max_left _ _)
+      · exact (hR₀ t ((le_max_left R₀ 1).trans (le_of_lt (not_le.mp hR)))).trans (le_max_right _ _)
+    have hnonneg : 0 ≤ Real.exp (-Real.pi * (t - 1)) * t ^ α := by positivity
+    rw [Real.norm_of_nonneg hnonneg]
+    have hrew : Real.exp (-Real.pi * (t - 1)) * t ^ α = h t * t ^ (-2 : ℝ) := by
+      simp only [h]
+      rw [mul_assoc, ← Real.rpow_add ht0]
+      ring_nf
+    rw [hrew]
+    have hh_nonneg : 0 ≤ h t := by simp only [h]; positivity
+    have htle : h t ≤ M := by rwa [Real.norm_of_nonneg hh_nonneg] at hle
+    exact mul_le_mul_of_nonneg_right htle (by positivity)
+
+private lemma continuousOn_ibp_kernel (s : ℂ) :
+    ContinuousOn
+      (fun t : ℝ => (((t : ℂ) ^ (s / 2) + (t : ℂ) ^ ((1 - s) / 2)) / (t : ℂ)))
+      (Set.Ioi (1 : ℝ)) := by
+  refine ContinuousOn.div (ContinuousOn.add ?_ ?_) Complex.continuous_ofReal.continuousOn
+    (fun t ht => Complex.ofReal_ne_zero.mpr (ne_of_gt (lt_trans zero_lt_one (Set.mem_Ioi.mp ht))))
+  · exact ContinuousOn.cpow_const Complex.continuous_ofReal.continuousOn
+      (fun t ht => Or.inl (by simp [lt_trans zero_lt_one (Set.mem_Ioi.mp ht)]))
+  · exact ContinuousOn.cpow_const Complex.continuous_ofReal.continuousOn
+      (fun t ht => Or.inl (by simp [lt_trans zero_lt_one (Set.mem_Ioi.mp ht)]))
+
+private lemma norm_ibp_kernel_le (s : ℂ) {t : ℝ} (ht : t ∈ Set.Ioi (1 : ℝ)) :
+    ‖(((t : ℂ) ^ (s / 2) + (t : ℂ) ^ ((1 - s) / 2)) / (t : ℂ))‖ ≤
+      2 * t ^ (max (s / 2).re ((1 - s) / 2).re - 1) := by
+  have ht0 : 0 < t := lt_trans zero_lt_one ht
+  have ht1 : (1 : ℝ) ≤ t := le_of_lt ht
+  rw [norm_div, Complex.norm_real, Real.norm_of_nonneg (le_of_lt ht0)]
+  have h1 : ‖(t : ℂ) ^ (s / 2)‖ ≤ t ^ (max (s / 2).re ((1 - s) / 2).re) := by
+    rw [Complex.norm_cpow_eq_rpow_re_of_pos ht0]
+    exact Real.rpow_le_rpow_of_exponent_le ht1 (le_max_left _ _)
+  have h2 : ‖(t : ℂ) ^ ((1 - s) / 2)‖ ≤ t ^ (max (s / 2).re ((1 - s) / 2).re) := by
+    rw [Complex.norm_cpow_eq_rpow_re_of_pos ht0]
+    exact Real.rpow_le_rpow_of_exponent_le ht1 (le_max_right _ _)
+  calc ‖(t : ℂ) ^ (s / 2) + (t : ℂ) ^ ((1 - s) / 2)‖ / t
+    _ ≤ (‖(t : ℂ) ^ (s / 2)‖ + ‖(t : ℂ) ^ ((1 - s) / 2)‖) / t := by
+        gcongr; exact norm_add_le _ _
+    _ ≤ (t ^ (max (s / 2).re ((1 - s) / 2).re) + t ^ (max (s / 2).re ((1 - s) / 2).re)) / t := by
+        gcongr
+    _ = 2 * (t ^ (max (s / 2).re ((1 - s) / 2).re) / t ^ (1 : ℝ)) := by
+        rw [Real.rpow_one]; ring
+    _ = 2 * t ^ (max (s / 2).re ((1 - s) / 2).re - 1) := by
+        rw [← Real.rpow_sub ht0]
+
+private lemma integrableOn_jacobi_psi_deriv_ibp_g1 (s : ℂ) :
+    MeasureTheory.IntegrableOn
+      (fun t : ℝ =>
+        ((2 * t ^ 2 * jacobi_psi_deriv2 t + 3 * t * jacobi_psi_deriv t : ℝ) : ℂ) *
+          (((t : ℂ) ^ (s / 2) + (t : ℂ) ^ ((1 - s) / 2)) / (t : ℂ)))
+      (Set.Ioi (1 : ℝ)) := by
+  let α : ℝ := max (s / 2).re ((1 - s) / 2).re - 1
+  let C₂ : ℝ := ∑' n : ℕ, Real.pi ^ 2 * ((n : ℝ) + 1) ^ 4 * Real.exp (-Real.pi * ((n : ℝ) + 1) ^ 2)
+  let C₁ : ℝ := ∑' n : ℕ, Real.pi * ((n : ℝ) + 1) ^ 2 * Real.exp (-Real.pi * ((n : ℝ) + 1) ^ 2)
+  let C : ℝ := (2 * C₂ + 3 * C₁) * 2
+  have hdom : MeasureTheory.IntegrableOn
+      (fun t : ℝ => C * (Real.exp (-Real.pi * (t - 1)) * t ^ (α + 2))) (Set.Ioi (1 : ℝ)) :=
+    (integrableOn_exp_neg_pi_mul_rpow (α + 2)).const_mul C
+  refine hdom.mono' ?_ ?_
+  · have hm_d2 : Measurable jacobi_psi_deriv2 := by
+      unfold jacobi_psi_deriv2
+      refine Measurable.tsum (fun n => ?_)
+      exact (measurable_const.mul (Real.continuous_exp.measurable.comp
+        (measurable_const.mul measurable_id)))
+    have hm_d1 : ContinuousOn jacobi_psi_deriv (Set.Ioi (1 : ℝ)) := fun t ht =>
+      (hasDerivAt_jacobi_psi_deriv (lt_trans zero_lt_one ht)).continuousAt.continuousWithinAt
+    have hm_poly : MeasureTheory.AEStronglyMeasurable
+        (fun t : ℝ => ((2 * t ^ 2 * jacobi_psi_deriv2 t + 3 * t * jacobi_psi_deriv t : ℝ) : ℂ))
+        (MeasureTheory.volume.restrict (Set.Ioi (1 : ℝ))) := by
+      refine Complex.continuous_ofReal.comp_aestronglyMeasurable ?_
+      refine MeasureTheory.AEStronglyMeasurable.add ?_ ?_
+      · exact ((measurable_const.mul (measurable_id.pow_const 2)).mul hm_d2).aestronglyMeasurable
+      · exact ((continuousOn_const.mul continuousOn_id).mul hm_d1
+          ).aestronglyMeasurable measurableSet_Ioi
+    exact hm_poly.mul ((continuousOn_ibp_kernel s).aestronglyMeasurable measurableSet_Ioi)
+  · filter_upwards [MeasureTheory.ae_restrict_mem measurableSet_Ioi] with t ht
+    have ht0 : 0 < t := lt_trans zero_lt_one ht
+    have ht1 : (1 : ℝ) ≤ t := le_of_lt ht
+    have h_le_sq : t ≤ t ^ 2 := by nlinarith
+    simp only [norm_mul, Complex.norm_real, Real.norm_eq_abs]
+    have hpoly : |2 * t ^ 2 * jacobi_psi_deriv2 t + 3 * t * jacobi_psi_deriv t| ≤
+        (2 * C₂ + 3 * C₁) * Real.exp (-Real.pi * (t - 1)) * t ^ 2 := by
+      have hd2 := abs_jacobi_psi_deriv2_le ht1
+      have hd1 := abs_jacobi_psi_deriv_le ht1
+      calc |2 * t ^ 2 * jacobi_psi_deriv2 t + 3 * t * jacobi_psi_deriv t|
+        _ ≤ |2 * t ^ 2 * jacobi_psi_deriv2 t| + |3 * t * jacobi_psi_deriv t| := abs_add_le _ _
+        _ = 2 * t ^ 2 * |jacobi_psi_deriv2 t| + 3 * t * |jacobi_psi_deriv t| := by
+          rw [abs_mul, abs_of_pos (by positivity : (0 : ℝ) < 2 * t ^ 2),
+              abs_mul, abs_of_pos (by positivity : (0 : ℝ) < 3 * t)]
+        _ ≤ 2 * t ^ 2 * (Real.exp (-Real.pi * (t - 1)) * C₂) +
+            3 * t ^ 2 * (Real.exp (-Real.pi * (t - 1)) * C₁) := by
+            have hC1 : 0 ≤ Real.exp (-Real.pi * (t - 1)) * C₁ :=
+              le_trans (abs_nonneg _) hd1
+            nlinarith
+        _ = (2 * C₂ + 3 * C₁) * Real.exp (-Real.pi * (t - 1)) * t ^ 2 := by ring
+    have hK := norm_ibp_kernel_le s ht
+    have hpow : t ^ (2 : ℕ) * t ^ α = t ^ (α + 2) := by
+      rw [← Real.rpow_natCast, ← Real.rpow_add ht0]
+      ring_nf
+    calc |2 * t ^ 2 * jacobi_psi_deriv2 t + 3 * t * jacobi_psi_deriv t| *
+          ‖(((t : ℂ) ^ (s / 2) + (t : ℂ) ^ ((1 - s) / 2)) / (t : ℂ))‖
+      _ ≤ ((2 * C₂ + 3 * C₁) * Real.exp (-Real.pi * (t - 1)) * t ^ 2) * (2 * t ^ α) :=
+          mul_le_mul hpoly hK (norm_nonneg _) (le_trans (abs_nonneg _) hpoly)
+      _ = C * (Real.exp (-Real.pi * (t - 1)) * (t ^ (2 : ℕ) * t ^ α)) := by
+          simp only [C]; ring
+      _ = C * (Real.exp (-Real.pi * (t - 1)) * t ^ (α + 2)) := by rw [hpow]
+
+private lemma integrableOn_jacobi_psi_deriv_ibp_g2 (s : ℂ) :
+    MeasureTheory.IntegrableOn
+      (fun t : ℝ =>
+        (s * (s - 1) / 2) * ((jacobi_psi t : ℝ) : ℂ) *
+          (((t : ℂ) ^ (s / 2) + (t : ℂ) ^ ((1 - s) / 2)) / (t : ℂ)))
+      (Set.Ioi (1 : ℝ)) := by
+  let α : ℝ := max (s / 2).re ((1 - s) / 2).re - 1
+  let C₀ : ℝ := ∑' n : ℕ, Real.exp (-Real.pi * ((n : ℝ) + 1) ^ 2)
+  let C : ℝ := ‖s * (s - 1) / 2‖ * C₀ * 2
+  have hdom : MeasureTheory.IntegrableOn
+      (fun t : ℝ => C * (Real.exp (-Real.pi * (t - 1)) * t ^ α)) (Set.Ioi (1 : ℝ)) :=
+    (integrableOn_exp_neg_pi_mul_rpow α).const_mul C
+  refine hdom.mono' ?_ ?_
+  · have hpsi_cont : ContinuousOn jacobi_psi (Set.Ioi (1 : ℝ)) := fun t ht =>
+      (hasDerivAt_jacobi_psi (lt_trans zero_lt_one ht)).continuousAt.continuousWithinAt
+    exact ((continuousOn_const.mul (Complex.continuous_ofReal.comp_continuousOn hpsi_cont)).mul
+      (continuousOn_ibp_kernel s)).aestronglyMeasurable measurableSet_Ioi
+  · filter_upwards [MeasureTheory.ae_restrict_mem measurableSet_Ioi] with t ht
+    have ht1 : (1 : ℝ) ≤ t := le_of_lt ht
+    simp only [norm_mul, Complex.norm_real, Real.norm_eq_abs]
+    have hpsi := abs_jacobi_psi_le ht1
+    have hK := norm_ibp_kernel_le s ht
+    calc ‖s * (s - 1) / 2‖ * |jacobi_psi t| *
+          ‖(((t : ℂ) ^ (s / 2) + (t : ℂ) ^ ((1 - s) / 2)) / (t : ℂ))‖
+      _ ≤ ‖s * (s - 1) / 2‖ * (Real.exp (-Real.pi * (t - 1)) * C₀) * (2 * t ^ α) := by
+          gcongr
+      _ = C * (Real.exp (-Real.pi * (t - 1)) * t ^ α) := by
+          simp only [C]; ring
+
+
 private lemma integral_jacobi_psi_deriv_ibp (s : ℂ) :
     ∫ t in Set.Ioi (1 : ℝ),
       ((2 * t ^ 2 * jacobi_psi_deriv2 t + 3 * t * jacobi_psi_deriv t : ℝ) : ℂ) *
@@ -1763,10 +1968,10 @@ private lemma integral_jacobi_psi_deriv_ibp (s : ℂ) :
   let g2 : ℝ → ℂ := fun t =>
     (s * (s - 1) / 2) * ((jacobi_psi t : ℝ) : ℂ) *
       (((t : ℂ) ^ (s / 2) + (t : ℂ) ^ ((1 - s) / 2)) / (t : ℂ))
-  have hint1 : MeasureTheory.IntegrableOn g1 (Set.Ioi (1 : ℝ)) := by
-    sorry
-  have hint2 : MeasureTheory.IntegrableOn g2 (Set.Ioi (1 : ℝ)) := by
-    sorry
+  have hint1 : MeasureTheory.IntegrableOn g1 (Set.Ioi (1 : ℝ)) :=
+    integrableOn_jacobi_psi_deriv_ibp_g1 s
+  have hint2 : MeasureTheory.IntegrableOn g2 (Set.Ioi (1 : ℝ)) :=
+    integrableOn_jacobi_psi_deriv_ibp_g2 s
   have hftc := MeasureTheory.integral_Ioi_of_hasDerivAt_of_tendsto'
     (a := (1 : ℝ)) (f := ibp_primitive s) (f' := fun t => g1 t - g2 t) (m := (0 : ℂ))
     (fun t ht => hasDerivAt_ibp_primitive s (lt_of_lt_of_le zero_lt_one ht))
